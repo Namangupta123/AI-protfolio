@@ -14,7 +14,7 @@ export function ThemeToggle() {
   }, []);
 
   if (!mounted) {
-    return <div className="w-8 h-8" />;
+    return <div className="h-10 w-10" />;
   }
 
   const isDark = resolvedTheme === "dark";
@@ -22,7 +22,8 @@ export function ThemeToggle() {
   return (
     <button
       onClick={() => setTheme(isDark ? "light" : "dark")}
-      className="relative flex items-center justify-center w-8 h-8 rounded-full border border-border hover:bg-secondary transition-colors"
+      data-quip-anchor="theme"
+      className="relative flex h-10 w-10 items-center justify-center rounded-full border border-border transition-colors hover:bg-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       aria-label="Toggle theme"
     >
       <AnimatePresence mode="wait" initial={false}>

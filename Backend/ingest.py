@@ -4,7 +4,7 @@ Usage: python ingest.py
 """
 from pathlib import Path
 from langchain_text_splitters import MarkdownHeaderTextSplitter
-from database import clear_documents, insert_document
+from database import publish_text_version
 from embeddings import embed
 from config import KNOWLEDGE_BASE_FILE
 
@@ -38,14 +38,11 @@ def ingest(path: str = KNOWLEDGE_BASE_FILE) -> None:
         rows.append((chunk, embedding))
         print(f"  [{i + 1}/{len(final_chunks)}] embedded: {chunk[:60].strip()!r}")
 
-    deleted = clear_documents()
-    print(f"Cleared {deleted} existing document(s). Writing {len(rows)} new chunk(s) ...")
-
-    for i, (chunk, embedding) in enumerate(rows):
-        insert_document(chunk, embedding)
-        print(f"  [{i + 1}/{len(rows)}] stored: {chunk[:60].strip()!r}")
-
-    print("Done. Knowledge base rewritten in Supabase.")
+    version = publish_text_version(Path(path).name, rows)
+    print(
+        "Done. Knowledge base published in Supabase "
+        f"as version {version.get('id', 'unknown')}."
+    )
 
 
 if __name__ == "__main__":

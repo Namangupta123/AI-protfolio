@@ -1,16 +1,20 @@
 import asyncio
 import json
+import re
+import secrets
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, File, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from groq import AsyncGroq
-from config import GROQ_API_KEY, FRONTEND_URL, get_system_prompt
+from config import ADMIN_API_SECRET, GROQ_API_KEY, FRONTEND_URL, get_system_prompt
 from embeddings import embed
-from database import match_documents
+from database import get_active_resume_version, match_documents
+from resume_ingestion import MAX_RESUME_BYTES, ingest_resume_pdf
 from suggestions import generate_suggestions
+from portfolio_context import get_public_project_context
 
 
 @asynccontextmanager
@@ -41,6 +45,12 @@ app.add_middleware(
 
 groq_client = AsyncGroq(api_key=GROQ_API_KEY)
 
+SUGGESTION_PAYLOAD_PATTERN = re.compile(
+    r'(?:^|\n)\s*(?:```(?:json)?\s*)?\{\s*"suggestions"\s*:',
+    re.IGNORECASE,
+)
+STREAM_FILTER_TAIL = 128
+
 
 class ChatRequest(BaseModel):
     message: str
@@ -52,12 +62,23 @@ class SuggestRequest(BaseModel):
     asked: list[str] = Field(default_factory=list, max_length=30)
 
 
-def build_prompt(context_chunks: list[str], user_message: str) -> str:
-    context = "\n\n---\n\n".join(context_chunks)
-    return f"""Use the following context from resume and knowledge base to answer the question.
+def require_admin(authorization: str | None) -> None:
+    if not ADMIN_API_SECRET:
+        raise HTTPException(status_code=503, detail="Admin uploads are not configured.")
+    expected = f"Bearer {ADMIN_API_SECRET}"
+    if not authorization or not secrets.compare_digest(authorization, expected):
+        raise HTTPException(status_code=401, detail="Unauthorized.")
 
-CONTEXT:
+
+def build_prompt(context_chunks: list[str], user_message: str, project_context: str = "") -> str:
+    context = "\n\n---\n\n".join(context_chunks)
+    return f"""Use the following context from the résumé and reviewed public project facts to answer the question. Do not invent missing project details.
+
+RÉSUMÉ CONTEXT:
 {context}
+
+REVIEWED PROJECT CONTEXT:
+{project_context}
 
 QUESTION:
 {user_message}"""
@@ -73,17 +94,47 @@ async def stream_groq(prompt: str, system_prompt: str):
         stream=True,
         temperature=0.4,
         max_tokens=2048,
+        # Follow-up suggestions come from /suggestions, never from /chat.
+        stop=["```json", '"suggestions"'],
     )
+
+    pending = ""
     async for chunk in stream:
         delta = chunk.choices[0].delta.content
-        if delta:
-            yield f"0:{json.dumps(delta)}\n"
+        if not delta:
+            continue
+
+        pending += delta
+        payload = SUGGESTION_PAYLOAD_PATTERN.search(pending)
+        if payload:
+            clean = pending[: payload.start()].rstrip()
+            if clean:
+                yield f"0:{json.dumps(clean)}\n"
+            return
+
+        # Retain a small rolling tail so a payload marker split across model
+        # chunks can be detected without delaying the rest of a long answer.
+        if len(pending) > STREAM_FILTER_TAIL:
+            safe = pending[:-STREAM_FILTER_TAIL]
+            pending = pending[-STREAM_FILTER_TAIL:]
+            if safe:
+                yield f"0:{json.dumps(safe)}\n"
+
+    # If a provider stops exactly before the key, discard the leftover opening
+    # fence/object rather than exposing a dangling ```json or `{` in the UI.
+    pending = re.sub(
+        r'(?:\n\s*)+(?:```(?:json)?\s*)?\{?\s*$',
+        "",
+        pending,
+        flags=re.IGNORECASE,
+    ).rstrip()
+    if pending:
+        yield f"0:{json.dumps(pending)}\n"
 
 
 async def rag_stream(user_message: str):
     """Embed + retrieve inside the generator so HTTP headers go out immediately."""
-    print(f"\n{'='*60}")
-    print(f"[RAG] Incoming query: {user_message!r}")
+    print(f"[RAG] Incoming query ({len(user_message)} characters)")
 
     query_embedding = await asyncio.to_thread(embed, user_message)
     print(f"[RAG] Embedding generated (dim={len(query_embedding)})")
@@ -91,21 +142,16 @@ async def rag_stream(user_message: str):
     context_chunks = await asyncio.to_thread(match_documents, query_embedding, 8)
 
     print(f"[RAG] Retrieved {len(context_chunks)} chunk(s) from Supabase:")
-    if context_chunks:
-        for i, chunk in enumerate(context_chunks, 1):
-            print(f"  --- Chunk {i} ---")
-            print(f"  {chunk[:300]}{'...' if len(chunk) > 300 else ''}")
-    else:
+    project_context = get_public_project_context()
+    if not context_chunks and not project_context:
         print("  [WARNING] No chunks returned — check Supabase RPC threshold or that ingest.py was run.")
         yield f"0:{json.dumps('No relevant context found in knowledge base.')}\n"
         return
 
     system_prompt = get_system_prompt()
-    prompt = build_prompt(context_chunks, user_message)
+    prompt = build_prompt(context_chunks, user_message, project_context)
 
-    print(f"\n[RAG] Final prompt sent to Groq:\n{'-'*60}")
-    print(prompt)
-    print(f"{'='*60}\n")
+    print(f"[RAG] Reviewed project context: {'present' if project_context else 'none'}")
 
     async for chunk in stream_groq(prompt, system_prompt):
         yield chunk
@@ -135,6 +181,42 @@ async def suggestions(request: SuggestRequest):
     asked = [q for q in request.asked if q.strip()]
     result = await generate_suggestions(groq_client, request.question, request.answer, asked)
     return {"suggestions": result}
+
+
+@app.get("/admin/resume")
+async def admin_resume_status(authorization: str | None = Header(default=None)):
+    require_admin(authorization)
+    return {"resume": await asyncio.to_thread(get_active_resume_version)}
+
+
+@app.post("/admin/resume")
+async def admin_resume_upload(
+    file: UploadFile = File(...),
+    authorization: str | None = Header(default=None),
+):
+    require_admin(authorization)
+    filename = file.filename or "resume.pdf"
+    if file.content_type != "application/pdf" or not filename.lower().endswith(".pdf"):
+        raise HTTPException(status_code=400, detail="Upload a PDF résumé.")
+
+    file_bytes = await file.read(MAX_RESUME_BYTES + 1)
+    if not file_bytes:
+        raise HTTPException(status_code=400, detail="The uploaded PDF is empty.")
+    if len(file_bytes) > MAX_RESUME_BYTES:
+        raise HTTPException(status_code=413, detail="The PDF must be 5 MB or smaller.")
+
+    try:
+        version = await asyncio.to_thread(ingest_resume_pdf, filename, file_bytes)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        print(f"[admin] resume ingestion failed: {exc}")
+        raise HTTPException(
+            status_code=500,
+            detail="Résumé ingestion failed. The previous version is still active.",
+        ) from exc
+
+    return {"status": "published", "resume": version}
 
 
 @app.get("/")

@@ -23,6 +23,13 @@ FRONTEND_URL: str = os.environ.get("FRONTEND_URL", "http://localhost:3000")
 CUSTOM_SYSTEM_PROMPT: str = os.environ.get("CUSTOM_SYSTEM_PROMPT", "")
 EMBEDDING_PROVIDER: str = os.environ.get("EMBEDDING_PROVIDER", "local").strip().lower()
 HUGGING_FACE_API_KEY: str = os.environ.get("HUGGING_FACE_API_KEY", "")
+ADMIN_API_SECRET: str = os.environ.get(
+    "ADMIN_API_SECRET",
+    "local-admin-api-secret" if FRONTEND_URL.startswith("http://localhost") else "",
+)
+RESUME_STORAGE_BUCKET: str = os.environ.get(
+    "RESUME_STORAGE_BUCKET", "portfolio-resumes"
+)
 
 if EMBEDDING_PROVIDER not in {"local", "huggingface"}:
     raise RuntimeError(
