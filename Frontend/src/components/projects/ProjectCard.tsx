@@ -1,6 +1,9 @@
+"use client";
+
 import Link from "next/link";
 import { Package } from "lucide-react";
 import { PortfolioProject } from "@/lib/projects";
+import { capturePortfolioEvent } from "@/lib/analytics";
 
 export function ProjectCard({
   project,
@@ -12,6 +15,7 @@ export function ProjectCard({
   return (
     <Link
       href={`/projects/${project.slug}`}
+      onClick={() => capturePortfolioEvent("project_opened", { project_slug: project.slug })}
       className={`group block rounded-[1.5rem] border border-border bg-card p-5 text-left shadow-[0_16px_44px_-36px_rgba(15,29,34,0.35)] transition-transform duration-300 hover:-translate-y-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${compact ? "h-full" : "min-h-64 sm:p-7"}`}
     >
       {!compact && (

@@ -150,7 +150,7 @@ export default function AdminPage() {
   }
 
   return (
-    <div className="portfolio-shell min-h-screen bg-background text-foreground">
+    <div className="ph-no-capture portfolio-shell min-h-screen bg-background text-foreground">
       <header className="flex min-h-[4.5rem] items-center justify-between border-b border-border bg-background/85 px-4 backdrop-blur-xl sm:px-6 lg:px-10">
         <Link href="/" className="group flex items-center gap-3" aria-label="Return to portfolio">
           <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-primary/20 bg-primary/10 text-primary shadow-sm transition-transform group-hover:-rotate-3">
