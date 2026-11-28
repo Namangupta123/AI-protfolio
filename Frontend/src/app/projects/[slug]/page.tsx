@@ -8,6 +8,7 @@ import { ProjectChatDock } from "@/components/projects/ProjectChatDock";
 import { ProjectArchitecture } from "@/components/projects/ProjectArchitecture";
 import { PortfolioFooter } from "@/components/projects/PortfolioFooter";
 import { getProject, projects } from "@/lib/projects";
+import { pageMetadata, SITE_NAME, SITE_URL } from "@/lib/seo";
 
 export function generateStaticParams() {
   return projects.map((project) => ({ slug: project.slug }));
@@ -16,10 +17,13 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
   const project = getProject(slug);
-  return {
-    title: project ? `${project.title} — Naman Gupta` : "Project — Naman Gupta",
-    description: project?.summary,
-  };
+  if (!project) return { title: `Project | ${SITE_NAME}`, robots: { index: false } };
+  const metadata = pageMetadata({
+    title: `${project.title} Case Study | ${SITE_NAME}`,
+    description: project.summary,
+    path: `/projects/${project.slug}`,
+  });
+  return project.published ? metadata : { ...metadata, robots: { index: false, follow: false } };
 }
 
 function StorySection({ label, text }: { label: string; text: string }) {
@@ -45,14 +49,24 @@ export default async function ProjectPage({ params }: { params: Promise<{ slug: 
   const more = projects.filter((item) => item.slug !== project.slug);
   const library = project.kind === "python-library";
   const preview = project.architecture.steps.slice(0, 3);
+  const projectStructuredData = {
+    "@context": "https://schema.org",
+    "@type": "CreativeWork",
+    name: project.title,
+    description: project.summary,
+    url: `${SITE_URL}/projects/${project.slug}`,
+    author: { "@id": `${SITE_URL}/#naman-gupta` },
+    keywords: project.topics.join(", "),
+  };
 
   return (
     <div className="min-h-dvh bg-background text-foreground">
+      {project.published && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(projectStructuredData).replace(/</g, "\\u003c") }} />}
       <PortfolioHeader />
       <main className="mx-auto w-full max-w-7xl px-4 pb-32 sm:px-6 lg:px-10">
         <div className="pb-12 pt-8 sm:pb-16 sm:pt-12">
           <Link href="/projects" className="inline-flex min-h-10 items-center text-sm font-medium text-muted-foreground underline underline-offset-4 hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">All work</Link>
-          <p className="mt-12 text-xs font-semibold uppercase tracking-[0.18em] text-primary">{library ? (project.published ? "Python library" : "Python library outline") : (project.published ? "Case study" : "Case study outline")}</p>
+          <p className="mt-12 text-xs font-semibold uppercase tracking-[0.18em] text-primary">{library ? (project.published ? "Python library" : "Python library outline") : (project.published ? "Case study" : "Case study outline")} by {SITE_NAME}</p>
           <h1 className="mt-4 max-w-4xl text-6xl font-semibold leading-[0.95] tracking-[-0.07em] sm:text-8xl">{project.title}</h1>
           <p className="mt-6 max-w-2xl text-lg leading-8 text-muted-foreground">{project.published ? project.summary : library ? "The library profile is ready for its verified purpose, API, usage examples, and outcomes." : "The structure for this story is ready. Verified project details and artifacts will be added here."}</p>
           {project.published && <a href="#architecture" className="mt-7 inline-flex min-h-10 items-center border-b border-primary text-sm font-semibold text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">Explore the system design</a>}
