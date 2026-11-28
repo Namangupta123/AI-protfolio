@@ -5,6 +5,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { ArrowUp, EyeOff, Hand, X } from "lucide-react";
 import { QuipIcon, type QuipState } from "./QuipIcon";
 import { useQuipVisibility } from "./QuipVisibility";
+import { capturePortfolioEvent } from "@/lib/analytics";
 
 type Point = { x: number; y: number };
 type SavedPosition = { side: "left" | "right"; y: number };
@@ -292,7 +293,10 @@ export function QuipCompanion({
         onKeyDown={moveWithKeyboard}
         onClick={() => {
           if (suppressClickRef.current) return;
-          if (!open) highFive();
+          if (!open) {
+            capturePortfolioEvent("guide_opened");
+            highFive();
+          }
           setOpen((value) => !value);
         }}
         aria-label={open ? "Close guide chat" : "Give a high five and open guide chat. Drag to move, or use arrow keys."}

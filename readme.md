@@ -255,6 +255,8 @@ Both providers use `sentence-transformers/all-MiniLM-L6-v2` (384 dimensions), so
 | `NEXT_PUBLIC_MAIL_URL` | Yes | `mailto:` link for your email address |
 | `NEXT_PUBLIC_RESUME_URL` | Yes | Direct link to your resume PDF (Google Drive, Dropbox, etc.) |
 | `NEXT_PUBLIC_CAL_URL` | Yes | Your scheduling link (Cal.com, Calendly, etc.) |
+| `NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN` | No | PostHog project token for visitor analytics. Leave unset to disable analytics. |
+| `NEXT_PUBLIC_POSTHOG_HOST` | No | PostHog ingestion host from project settings, such as `https://us.i.posthog.com`. |
 | `ADMIN_PIN` | Production admin | Server-only PIN for `/admin`. Never prefix it with `NEXT_PUBLIC_`. |
 | `ADMIN_API_SECRET` | Production admin | Same long random value configured on the backend. |
 
@@ -426,6 +428,8 @@ Groq supports multiple models. See the full list at [console.groq.com/docs/model
 4. Add all `NEXT_PUBLIC_*` variables, `BACKEND_URL`, `ADMIN_PIN`, and
    `ADMIN_API_SECRET` in the Vercel Environment Variables UI.
 5. Deploy.
+
+To enable PostHog, add both `NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN` and `NEXT_PUBLIC_POSTHOG_HOST` in Vercel and redeploy. The site tracks page views, project opens, guide opens, and question submissions. Custom events do not include question text; session recordings include public chat messages and typed questions. The admin area is excluded from recordings. Automatic click capture remains disabled. Check PostHog Activity and Session Replay after visiting the deployed site.
 
 ### Backend → Render (or Railway)
 

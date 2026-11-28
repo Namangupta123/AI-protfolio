@@ -26,6 +26,7 @@ import {
   stripSuggestionPayload,
 } from "@/lib/chat-messages";
 import type { BackendReadiness } from "@/lib/chat-readiness";
+import { capturePortfolioEvent } from "@/lib/analytics";
 
 type StoredEntry = {
   role: "you" | "ai";
@@ -441,10 +442,14 @@ export default function Home() {
   const lastQuestion = lastUser?.parts.filter(isTextUIPart).map((part) => part.text).join("") ?? "";
   const work = relatedProjects(lastQuestion);
 
-  function submit(text: string) {
+  function submit(text: string, entryPoint: "composer" | "starter" = "composer") {
     const trimmed = text.trim();
     if (!trimmed || isDisabled) return;
 
+    capturePortfolioEvent("portfolio_question_submitted", {
+      surface: hasChat ? "conversation" : "hero",
+      entry_point: entryPoint,
+    });
     warmBackend();
     sendMessage({ text: trimmed });
     setInput("");
@@ -568,7 +573,7 @@ export default function Home() {
                   </div>
                   <div className="relative mt-4 grid gap-2 sm:grid-cols-3">
                     {STARTER_QUESTIONS.map((question) => (
-                      <button key={question} type="button" onClick={() => submit(question)} className="min-h-12 rounded-xl border border-[#A9D0C2]/20 bg-white/[0.045] px-3 py-2.5 text-left text-[0.82rem] font-medium leading-5 text-[#EEF4F1] transition-colors hover:border-[#A9D0C2]/55 hover:bg-white/[0.08] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A9D0C2] sm:min-h-[4.5rem]">{question}</button>
+                      <button key={question} type="button" onClick={() => submit(question, "starter")} className="min-h-12 rounded-xl border border-[#A9D0C2]/20 bg-white/[0.045] px-3 py-2.5 text-left text-[0.82rem] font-medium leading-5 text-[#EEF4F1] transition-colors hover:border-[#A9D0C2]/55 hover:bg-white/[0.08] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A9D0C2] sm:min-h-[4.5rem]">{question}</button>
                     ))}
                   </div>
                   <p className="relative mt-3 text-xs leading-5 text-[#B1C4C1]">Answers use reviewed project stories and any available résumé context.</p>

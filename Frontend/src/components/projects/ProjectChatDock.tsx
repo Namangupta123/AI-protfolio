@@ -10,6 +10,7 @@ import { MessageList } from "@/components/chat/MessageList";
 import { BottomBar } from "@/components/chat/BottomBar";
 import { stripSuggestionPayload } from "@/lib/chat-messages";
 import type { BackendReadiness } from "@/lib/chat-readiness";
+import { capturePortfolioEvent } from "@/lib/analytics";
 
 type StoredEntry = { role: "you" | "ai"; text: string; id: string; timestamp: number };
 
@@ -122,6 +123,7 @@ export function ProjectChatDock({ projectTitle }: { projectTitle?: string }) {
     event.preventDefault();
     const text = input.trim();
     if (!text || busy) return;
+    capturePortfolioEvent("portfolio_question_submitted", { surface: "project_chat", entry_point: "composer" });
     sendMessage({ text });
     setInput("");
   }
@@ -131,6 +133,7 @@ export function ProjectChatDock({ projectTitle }: { projectTitle?: string }) {
     if (busy) {
       setInput(text);
     } else {
+      capturePortfolioEvent("portfolio_question_submitted", { surface: "project_chat", entry_point: "companion" });
       sendMessage({ text });
     }
   }
