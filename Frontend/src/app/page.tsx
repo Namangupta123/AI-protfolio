@@ -548,35 +548,35 @@ export default function Home() {
               <section ref={heroRef} className="hero-ambient border-b border-border/70">
                 <div className="hero-screen mx-auto grid w-full max-w-7xl gap-9 px-4 py-10 sm:px-6 sm:py-12 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:items-center lg:gap-10 lg:px-10 lg:py-5">
                 <div className="max-w-xl">
-                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary"> Naman Gupta · Software engineer</p>
-                  <h1 className="mt-5 text-5xl font-semibold leading-[0.98] tracking-[-0.07em] sm:text-6xl xl:text-7xl">A portfolio you can talk to.</h1>
-                  <p className="mt-5 max-w-lg text-base leading-7 text-muted-foreground sm:text-lg">Ask about projects, experience, and the decisions behind them. Then open the work that interests you.</p>
+                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Naman Gupta · Software engineer</p>
+                  <h1 className="mt-5 text-5xl font-semibold leading-[0.98] tracking-[-0.07em] sm:text-6xl xl:text-7xl">I turn ideas into useful software.</h1>
+                  <p className="mt-5 max-w-lg text-base leading-7 text-muted-foreground sm:text-lg">I build across AI, web, and developer tools. Explore selected work and the decisions behind it.</p>
                   <div className="mt-6 flex flex-wrap items-center gap-4">
-                    <Link href="/projects" className="inline-flex min-h-11 items-center justify-center rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">Explore the work</Link>
+                    <Link href="/projects" className="inline-flex min-h-11 items-center justify-center rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">Explore projects</Link>
                     {process.env.NEXT_PUBLIC_RESUME_URL && <a href={process.env.NEXT_PUBLIC_RESUME_URL} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-sm font-semibold text-foreground underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">View résumé</a>}
                   </div>
                   <a href="#selected-work" onClick={scrollToSelectedWork} className="mt-8 hidden w-fit text-sm font-medium text-muted-foreground underline underline-offset-4 transition-colors hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary lg:inline-flex">Scroll to selected work ↓</a>
                 </div>
                 <div className="coastal-stage relative overflow-hidden rounded-[2rem] border border-[#A9D0C2]/20 p-5 shadow-[0_35px_80px_-45px_rgba(8,29,34,0.7)] sm:p-7 lg:p-7">
                   <div className="pointer-events-none absolute inset-0 opacity-60" aria-hidden="true" />
-                  {visible && <div className="relative flex min-h-36 items-center justify-between gap-2 sm:min-h-40">
-                    <div className="self-start pt-2">
-                      <p className="text-xs font-semibold uppercase tracking-[0.17em] text-[#A9D0C2]">Meet Quip</p>
-                      <p className="mt-2 max-w-[12rem] text-sm leading-6 text-[#B1C4C1]">A curious little guide to the work.</p>
+                  <div className="relative flex min-h-32 items-center justify-between gap-2 sm:min-h-40">
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold uppercase tracking-[0.17em] text-[#A9D0C2]">Your guide</p>
+                      <h2 className="mt-3 text-3xl font-semibold leading-[1.05] tracking-[-0.055em] text-[#EEF4F1] sm:text-[2.65rem]">Ask Quip.</h2>
+                      <p className="mt-2 text-base font-medium leading-snug tracking-[-0.02em] text-[#A9D0C2] sm:text-lg">Small braces. Big answers.</p>
                     </div>
-                    <div className="relative"><QuipHero3D state={quipState} active={heroInView} /><button type="button" onClick={() => setVisible(false)} className="absolute right-0 top-0 rounded-lg px-2 py-1 text-xs text-[#B1C4C1] transition-colors hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#A9D0C2]" aria-label="Hide the guide">Hide</button></div>
-                  </div>}
-                  <h2 className={`relative max-w-xl text-4xl font-semibold leading-[1.05] tracking-[-0.055em] text-[#EEF4F1] sm:text-[2.65rem] ${visible ? "mt-2" : "mt-0"}`}>Ask about the work.</h2>
-                  <p className="relative mt-3 max-w-lg text-sm leading-6 text-[#B1C4C1]">Choose a starting point or ask your own question. Your guide will search the available portfolio context.</p>
-                  <div className="relative mt-5" data-quip-anchor="composer">
+                    {visible && <div className="relative"><QuipHero3D state={quipState} active={heroInView} /><button type="button" onClick={() => setVisible(false)} className="absolute right-0 top-0 rounded-lg px-2 py-1 text-xs text-[#B1C4C1] transition-colors hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#A9D0C2]" aria-label="Hide the guide">Hide</button></div>}
+                  </div>
+                  <p className="relative mt-3 max-w-lg text-sm leading-6 text-[#B1C4C1]">Ask about my projects, experience, or the decisions behind them.</p>
+                  <div className="relative mt-4" data-quip-anchor="composer">
                     <BottomBar ref={composerRef} input={input} setInput={setInput} onSubmit={handleSubmit} disabled={isDisabled} mode="hero" readiness={readiness} onIntent={warmBackend} />
                   </div>
-                  <div className="relative mt-4 grid gap-2 sm:grid-cols-3">
+                  <div className="relative mt-3 grid gap-2 sm:grid-cols-3">
                     {STARTER_QUESTIONS.map((question) => (
                       <button key={question} type="button" onClick={() => submit(question, "starter")} className="min-h-12 rounded-xl border border-[#A9D0C2]/20 bg-white/[0.045] px-3 py-2.5 text-left text-[0.82rem] font-medium leading-5 text-[#EEF4F1] transition-colors hover:border-[#A9D0C2]/55 hover:bg-white/[0.08] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A9D0C2] sm:min-h-[4.5rem]">{question}</button>
                     ))}
                   </div>
-                  <p className="relative mt-3 text-xs leading-5 text-[#B1C4C1]">Answers use reviewed project stories and any available résumé context.</p>
+                  <p className="relative mt-2 text-xs leading-5 text-[#B1C4C1]">Answers use reviewed project stories and any available résumé context.</p>
                 </div>
                 </div>
               </section>

@@ -2,7 +2,7 @@ import { ImageResponse } from "next/og";
 
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
-export const alt = "Naman Gupta — software engineer. Explore the work and ask questions.";
+export const alt = "Naman Gupta — software engineer. I turn ideas into useful software.";
 
 export default function OpenGraphImage() {
   return new ImageResponse(
@@ -28,7 +28,7 @@ export default function OpenGraphImage() {
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 28 }}>
         <div style={{ display: "flex", fontSize: 76, fontWeight: 700, lineHeight: 1.06, letterSpacing: -4 }}>
-          A portfolio you can talk to.
+          I turn ideas into useful software.
         </div>
         <div style={{ display: "flex", color: "#B1C4C1", fontSize: 28 }}>
           Software engineering · AI projects · Case studies
