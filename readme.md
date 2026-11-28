@@ -446,6 +446,19 @@ Groq supports multiple models. See the full list at [console.groq.com/docs/model
 >
 > **Cold starts:** Render's free plan spins the service down after idle time. The first request after that can take 30–60s. The Vercel `/api/chat` route is allowed 120s so it can wait.
 
+### Search visibility for namangupta.app
+
+The frontend generates canonical URLs, a sitemap, robots rules, social previews, and structured data using `https://www.namangupta.app` as the public origin. If the primary domain changes, update `SITE_URL` in `Frontend/src/lib/seo.ts` and redirect the old domain to the new one.
+
+After deploying the SEO changes:
+
+1. Confirm `https://www.namangupta.app/robots.txt` and `https://www.namangupta.app/sitemap.xml` are public, and inspect the home page's canonical URL.
+2. Verify the domain in [Google Search Console](https://search.google.com/search-console/about), submit `/sitemap.xml`, and use URL Inspection to request indexing for the home page and project pages.
+3. Add the site in [Bing Webmaster Tools](https://www.bing.com/webmasters/) and submit the same sitemap.
+4. Keep the portfolio URL on the GitHub and LinkedIn profiles and link to the case studies when sharing those projects. Monitor impressions for the name and project queries in Search Console.
+
+Search engines and AI search products decide independently when to crawl, index, and show a page. The site allows `OAI-SearchBot` to crawl public pages, but inclusion and ranking cannot be guaranteed.
+
 ---
 
 ## Project Structure

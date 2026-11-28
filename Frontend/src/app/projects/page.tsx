@@ -4,11 +4,13 @@ import { ProjectCard } from "@/components/projects/ProjectCard";
 import { ProjectChatDock } from "@/components/projects/ProjectChatDock";
 import { PortfolioFooter } from "@/components/projects/PortfolioFooter";
 import { projects } from "@/lib/projects";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Selected work — Naman Gupta",
-  description: "Explore ChefGPT, Gramify, and Git Commit Tracker, and ask about the work.",
-};
+export const metadata: Metadata = pageMetadata({
+  title: "Selected Projects | Naman Gupta",
+  description: "Explore Naman Gupta's case studies: ChefGPT, Gramify, and Git Commit Tracker. See the engineering problems, system designs, trade-offs, and outcomes.",
+  path: "/projects",
+});
 
 export default function ProjectsPage() {
   return (

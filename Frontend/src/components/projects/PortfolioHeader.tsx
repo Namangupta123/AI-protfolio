@@ -16,13 +16,15 @@ export function PortfolioHeader({ onHome }: { onHome?: () => void }) {
         <Link
           href="/"
           onClick={onHome ? (event) => { event.preventDefault(); onHome(); } : undefined}
-          className="flex min-w-0 flex-col justify-center rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          className="inline-flex min-h-11 shrink-0 items-center gap-3 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           data-quip-anchor="home"
-          aria-label="Naman Gupta, home"
+          aria-label="Go to homepage"
         >
-          <span className="min-w-0 leading-tight">
-            <span className="block truncate text-base font-semibold tracking-[-0.035em]">Naman Gupta</span>
-            <span className="block truncate text-xs text-muted-foreground">Software engineer</span>
+          <span aria-hidden="true" className="text-[1.75rem] font-semibold leading-none tracking-[-0.1em] text-foreground">
+            N<span className="text-primary">.</span>
+          </span>
+          <span aria-hidden="true" className="hidden whitespace-nowrap border-l border-border pl-3 text-xs font-medium tracking-[0.01em] text-muted-foreground md:block">
+            just a cool headed techy
           </span>
         </Link>
         <nav aria-label="Portfolio" className="flex items-center gap-1 sm:gap-3">
