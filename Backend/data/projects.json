@@ -1,0 +1,246 @@
+{
+  "version": 2,
+  "projects": [
+    {
+      "slug": "chefgpt",
+      "title": "ChefGPT",
+      "kind": "project",
+      "published": true,
+      "summary": "A conversational recipe assistant that combines semantic recipe retrieval with personalized Indian cooking guidance.",
+      "problem": "Fixed recipe search is a poor fit when someone has a limited set of ingredients, dietary preferences, and follow-up questions. The experience needed to connect those constraints to relevant recipes before generating a useful answer.",
+      "role": "Built the end-to-end application using Streamlit for the chat interface, LangChain for orchestration, Supabase PostgreSQL with pgvector for recipe retrieval, and Mistral AI for generation.",
+      "approach": "The chat collects ingredients and preferences, retrieves semantically relevant recipes from the vector store, and uses those references to generate measured ingredients and step-by-step instructions. Session memory carries context into follow-up requests.",
+      "tradeoff": "Sending complete retrieved recipe records to the model would make every prompt larger. The pipeline passes relevant recipe-title references instead, keeping the prompt lean while retaining retrieval as the starting point for generation.",
+      "outcome": "The assistant supports ingredient-based recommendations, dietary customization, measured ingredients, cooking steps, and context-aware follow-ups.",
+      "topics": [
+        "Python",
+        "Streamlit",
+        "LangChain",
+        "Mistral AI",
+        "RAG",
+        "Supabase",
+        "PostgreSQL",
+        "pgvector",
+        "recipe assistant"
+      ],
+      "stack": [
+        "Python",
+        "Streamlit",
+        "LangChain",
+        "Mistral AI",
+        "Supabase",
+        "PostgreSQL",
+        "pgvector"
+      ],
+      "highlights": [
+        "Semantic retrieval narrows the recipe context before generation.",
+        "Recipe-title references reduce the amount of retrieved text sent to the model.",
+        "Session memory supports follow-up cooking questions."
+      ],
+      "architecture": {
+        "intro": "A retrieval-first conversation flow connects the user's constraints to stored recipes before asking the model to compose an answer.",
+        "steps": [
+          {
+            "title": "Cooking request",
+            "detail": "Ingredients, dietary preferences, and follow-up context."
+          },
+          {
+            "title": "Streamlit chat",
+            "detail": "Collects the request and keeps session conversation state."
+          },
+          {
+            "title": "Recipe retrieval",
+            "detail": "Supabase PostgreSQL and pgvector find relevant recipes."
+          },
+          {
+            "title": "Lean context",
+            "detail": "Selected recipe-title references go into the model prompt."
+          },
+          {
+            "title": "Mistral AI",
+            "detail": "Generates a tailored recipe from the request and references."
+          },
+          {
+            "title": "Cooking answer",
+            "detail": "Returns ingredient measurements and step-by-step guidance."
+          }
+        ]
+      },
+      "usage": null,
+      "image": "/projects/chefgpt-recipe.png",
+      "imageAlt": "ChefGPT interface showing ingredients, a low-fat preference, and a generated roti, moong dal, and turmeric recipe.",
+      "imageCaption": "ChefGPT turns ingredients and a dietary preference into a step-by-step recipe.",
+      "proof": [
+        {
+          "label": "Streamlit app",
+          "url": "https://chef-gpt-bot.streamlit.app/"
+        },
+        {
+          "label": "Source on GitHub",
+          "url": "https://github.com/Namangupta123/ChefGpt"
+        }
+      ]
+    },
+    {
+      "slug": "gramify",
+      "title": "Gramify",
+      "kind": "project",
+      "published": true,
+      "summary": "A Chrome extension that corrects selected writing in place, so people can keep working in the current webpage.",
+      "problem": "Correcting text in a separate tool interrupts writing and requires copying content back into the original field. Gramify brings the correction step into the page where the text is being written.",
+      "role": "Built the browser extension and its separate Node.js and Express.js request service, connecting webpage text interactions to Mistral AI grammar correction orchestrated with LangChain.",
+      "approach": "A keyboard shortcut activates correction for selected text. The extension reads text from the page, sends a request to the backend, and returns the corrected result to the original field. The backend handles the model request.",
+      "tradeoff": "A separate backend adds a network request, but keeps AI processing outside the webpage-facing extension and allows the service and extension to evolve independently. The workflow was tuned to avoid unnecessary API calls.",
+      "outcome": "Gramify was published on the Chrome Web Store and offers shortcut-driven, in-place grammar correction across webpages.",
+      "topics": [
+        "Chrome extension",
+        "grammar correction",
+        "JavaScript",
+        "Node.js",
+        "Express.js",
+        "LangChain",
+        "Mistral AI",
+        "browser APIs"
+      ],
+      "stack": [
+        "JavaScript",
+        "HTML",
+        "CSS",
+        "Chrome Extension APIs",
+        "Node.js",
+        "Express.js",
+        "LangChain",
+        "Mistral AI"
+      ],
+      "highlights": [
+        "A keyboard shortcut keeps the correction workflow inside the current page.",
+        "The extension handles DOM interaction while the backend handles AI requests.",
+        "Corrected text returns to the original writing field."
+      ],
+      "architecture": {
+        "intro": "The extension handles the in-page interaction; a separate API handles the AI correction request.",
+        "steps": [
+          {
+            "title": "Selected text",
+            "detail": "The writer highlights text in a webpage field."
+          },
+          {
+            "title": "Extension action",
+            "detail": "Ctrl+K or ⌘+K starts the correction workflow."
+          },
+          {
+            "title": "Browser-side capture",
+            "detail": "The extension reads the selected text from the page."
+          },
+          {
+            "title": "Backend request",
+            "detail": "A Node.js and Express.js service receives the text."
+          },
+          {
+            "title": "Mistral correction",
+            "detail": "LangChain coordinates the grammar correction request."
+          },
+          {
+            "title": "In-place result",
+            "detail": "The corrected text is placed back in the original field."
+          }
+        ]
+      },
+      "usage": null,
+      "image": "/projects/gramify-workflow.png",
+      "imageAlt": "Three-step Gramify demonstration: a Google Keep note before correction, text selected with the Ctrl+K or Command+K shortcut, and the corrected note afterward.",
+      "imageCaption": "Gramify corrects selected writing in place with Ctrl+K or Command+K.",
+      "proof": [
+        {
+          "label": "Source on GitHub",
+          "url": "https://github.com/Namangupta123/Gramify"
+        },
+        {
+          "label": "Chrome Web Store",
+          "url": "https://chromewebstore.google.com/detail/gramify/hdjgommcconabgfjelklenpchhfaadpk"
+        }
+      ]
+    },
+    {
+      "slug": "git-commit-tracker",
+      "title": "Git Commit Tracker",
+      "kind": "python-library",
+      "published": true,
+      "summary": "An open-source Python CLI that maps changed lines in a Git commit to test definitions affected by that change.",
+      "problem": "A commit diff shows changed lines, but it does not directly identify which test definitions those changes touch. Git Commit Tracker turns that comparison into a repeatable analysis step.",
+      "role": "Designed and packaged a Python CLI that accepts a repository and commit SHA, extracts changed line ranges, finds test definitions with Tree-sitter, and reports overlaps.",
+      "approach": "The CLI resolves a local repository or clones a remote one and checks out the requested commit. Git diff helpers extract changed line sets; language-specific Tree-sitter parsers find test definitions and their ranges; the engine intersects the two to produce an impact report.",
+      "tradeoff": "AST-based test boundaries provide structural information that text matching cannot, but each language needs a parser and test-detection rules. The documented detection covers Python and JavaScript/TypeScript test forms, with an extension path for more languages.",
+      "outcome": "Released on PyPI as git-commit-tracker. The impact-analyzer command can inspect local or remote repositories and report tests whose ranges overlap changed lines.",
+      "topics": [
+        "Python",
+        "Git",
+        "GitPython",
+        "Tree-sitter",
+        "AST",
+        "test impact",
+        "CLI",
+        "PyPI",
+        "commit analysis"
+      ],
+      "stack": [
+        "Python 3.8+",
+        "GitPython",
+        "Tree-sitter",
+        "Git",
+        "PyPI"
+      ],
+      "highlights": [
+        "Changed Git diff lines are mapped to test-definition line ranges.",
+        "Tree-sitter parsing identifies tests structurally rather than by plain text alone.",
+        "The CLI accepts a local path or remote repository URL."
+      ],
+      "architecture": {
+        "intro": "The CLI combines Git diff ranges with language-aware test ranges, then reports where they intersect.",
+        "steps": [
+          {
+            "title": "Repo + commit",
+            "detail": "A local path or remote URL and a commit SHA enter the CLI."
+          },
+          {
+            "title": "Repository resolution",
+            "detail": "The tool opens or clones the repository and checks out the commit."
+          },
+          {
+            "title": "Git diff ranges",
+            "detail": "Git helpers extract changed lines from commit hunks."
+          },
+          {
+            "title": "AST test ranges",
+            "detail": "Tree-sitter parsers locate tests and their line boundaries."
+          },
+          {
+            "title": "Impact engine",
+            "detail": "Changed lines are intersected with test ranges."
+          },
+          {
+            "title": "CLI report",
+            "detail": "The result identifies tests touched by the commit."
+          }
+        ]
+      },
+      "usage": {
+        "label": "Install and run",
+        "code": "pip install git-commit-tracker\nimpact-analyzer --commit <SHA> --repo <PATH_OR_URL>"
+      },
+      "image": "",
+      "imageAlt": "",
+      "imageCaption": "",
+      "proof": [
+        {
+          "label": "Source on GitHub",
+          "url": "https://github.com/Namangupta123/git-commit-tracker"
+        },
+        {
+          "label": "Package on PyPI",
+          "url": "https://pypi.org/project/git-commit-tracker/"
+        }
+      ]
+    }
+  ]
+}

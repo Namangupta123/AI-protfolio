@@ -1,0 +1,9 @@
+# Portfolio content
+
+`projects.json` is the public-safe content source for ChefGPT, Gramify, and Git Commit Tracker. A record remains an outline while `published` is `false`; the sync script removes unpublished detail fields from the deployed copies. Quip receives project facts only after a record is complete and marked `published: true`.
+
+For each project, fill in the summary, problem, Naman's role, approach, trade-off, outcome, stack, engineering highlights, and high-level architecture using approved facts. Keep `published` false until all required fields are complete. Add specific topic phrases that visitors might ask about. Put approved screenshots in `Frontend/public/projects/` and set `image` to its `/projects/...` path with meaningful `imageAlt` and `imageCaption` text. The sync check verifies that referenced files exist. Add demo or repository links to `proof` as `{ "label": "...", "url": "https://..." }` entries. Images and links are optional; never invent an outcome or asset.
+
+After edits, run `node scripts/sync-portfolio-content.mjs` from the repository root. It validates the file and writes copies to the separately deployed frontend and backend. Run `node scripts/sync-portfolio-content.mjs --check` in CI or before release. Updating the backend copy requires redeploying the backend; project facts are read at request time after deployment. The résumé PDF upload remains separate and does not replace these reviewed project facts.
+
+For Git Commit Tracker, use `kind: "python-library"`. The released CLI identifies tests affected by a commit. The page gives priority to the command, architecture, repository, and package link. A product screenshot is optional. The public GitHub README and PyPI package currently specify Python 3.8+; do not replace this with the Python 3.13+ requirement from the pasted résumé draft without confirming a different version.

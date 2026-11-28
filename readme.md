@@ -8,7 +8,7 @@
 ![Groq](https://img.shields.io/badge/Groq-LLaMA_4-F55036?logo=groq)
 ![Python](https://img.shields.io/badge/Python-3.11+-3776AB?logo=python)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript)
-![License](https://img.shields.io/badge/License-MIT-violet)
+![License](https://img.shields.io/badge/License-MIT-285D62)
 
 ---
 
@@ -50,14 +50,18 @@ Recruiter types a question
 ## Features
 
 - **Streaming responses** — tokens stream in real time, no waiting for full generation
-- **Typewriter reveal** — AI replies animate character-by-character after streaming completes
-- **RAG pipeline** — answers are grounded in your actual resume data, not hallucinated
+- **Reviewed project context** — published case study facts remain available alongside résumé retrieval
+- **RAG pipeline** — answers use the active résumé and available reviewed project facts
 - **Guardrails** — prompt injection, toxicity, and PII checks on every request (edge runtime)
 - **Session persistence** — chat history survives page refreshes via `sessionStorage`
-- **Suggestion chips** — pre-built questions on the landing screen to guide recruiters
-- **Book a Call CTA** — floating button linked to your calendar (Cal.com or any URL)
-- **Dark / light theme** — system preference by default, togglable in the navbar
+- **Starter questions** — three direct prompts on the landing screen
+- **Book a Call CTA** — header link to your calendar (Cal.com or any URL)
+- **Dark / light theme** — light by default, togglable in the navbar
 - **Fully responsive** — works on mobile, tablet, and desktop
+
+### Coastal Ink portfolio content
+
+The visitor site includes a Quip-led landing page and three case studies with high-level system flows for ChefGPT, Gramify, and Git Commit Tracker. The canonical file is [`portfolio/projects.json`](portfolio/projects.json); follow [`portfolio/README.md`](portfolio/README.md) to update reviewed facts and assets, then run `node scripts/sync-portfolio-content.mjs` from the repository root. The sync script validates content and copies it into the separate Vercel frontend and Render backend roots. Published projects enter Quip's curated context; the admin PDF upload updates résumé retrieval separately.
 
 ---
 
@@ -73,7 +77,7 @@ Recruiter types a question
 | Guardrails | `@llm-guardrails/core` (injection, toxicity, PII) |
 | Theming | `next-themes` |
 | Backend framework | FastAPI + Uvicorn |
-| LLM provider | Groq (`meta-llama/llama-4-scout-17b-16e-instruct`) |
+| LLM provider | Groq (`openai/gpt-oss-120b`) |
 | Embeddings | `all-MiniLM-L6-v2` (384 dims) — local FastEmbed/ONNX by default, or HuggingFace Inference API |
 | RAG orchestration | LangChain (`MarkdownHeaderTextSplitter`) |
 | Vector database | Supabase (PostgreSQL + pgvector) |
@@ -142,9 +146,10 @@ cd AI-protfolio
 
 This creates:
 - The `pgvector` extension
-- A `documents` table (`id`, `content`, `embedding`)
+- Versioned `resume_versions` and `documents` tables
 - An IVFFlat index for fast cosine similarity search
-- A `match_documents` RPC function used by the RAG query
+- Private, service-role-only RAG functions
+- An atomic activation function so failed uploads cannot replace live data
 
 > **Important:** Build the IVFFlat index *after* you ingest your data (Step 3) for best performance. You can re-run the index creation line from the SQL file at that point.
 
@@ -229,6 +234,8 @@ Open [http://localhost:3000](http://localhost:3000) — your portfolio chatbot i
 | `KNOWLEDGE_BASE_FILE` | Yes | Path to your resume/knowledge base markdown file. |
 | `SYSTEM_PROMPT_FILE` | YES | Path to the AI persona file. |
 | `CUSTOM_SYSTEM_PROMPT` | No | Overrides the system prompt file entirely. Set this in your production environment to keep the prompt private without committing it to the repo. Template in `Backend/.env.example`. |
+| `ADMIN_API_SECRET` | Production admin | Long random server-to-server secret. Use the same value in the frontend deployment. |
+| `RESUME_STORAGE_BUCKET` | No | Private bucket for uploaded PDFs. Defaults to `portfolio-resumes`. |
 
 Both providers use `sentence-transformers/all-MiniLM-L6-v2` (384 dimensions), so the Supabase `documents` table does not change. Ingest and `/chat` must use the same provider — re-run `python ingest.py` if you switch.
 
@@ -248,6 +255,8 @@ Both providers use `sentence-transformers/all-MiniLM-L6-v2` (384 dimensions), so
 | `NEXT_PUBLIC_MAIL_URL` | Yes | `mailto:` link for your email address |
 | `NEXT_PUBLIC_RESUME_URL` | Yes | Direct link to your resume PDF (Google Drive, Dropbox, etc.) |
 | `NEXT_PUBLIC_CAL_URL` | Yes | Your scheduling link (Cal.com, Calendly, etc.) |
+| `ADMIN_PIN` | Production admin | Server-only PIN for `/admin`. Never prefix it with `NEXT_PUBLIC_`. |
+| `ADMIN_API_SECRET` | Production admin | Same long random value configured on the backend. |
 
 ---
 
@@ -287,22 +296,32 @@ B.Tech Computer Science, XYZ University (2022–2026)
 Email: you@example.com
 ```
 
-After editing, re-run `python ingest.py` to update Supabase with the new chunks.
+After editing, re-run `python ingest.py` to publish a new version. The previous
+version stays active until all new embeddings are stored successfully.
 
-> **Note:** If you're re-ingesting after a previous run, clear the `documents` table first to avoid duplicate chunks:
-> ```sql
-> TRUNCATE TABLE documents;
-> ```
+### Updating through `/admin`
+
+The private admin page removes the need to edit Markdown for routine résumé
+updates:
+
+1. Open `/admin` and enter your PIN (`170330` is the local-development default).
+2. Select a text-based PDF up to 5 MB.
+3. Choose **Publish résumé**.
+
+The backend extracts the PDF, creates embeddings, stores the original file in a
+private Supabase Storage bucket, and atomically activates the new RAG version.
+For production, configure `ADMIN_PIN` and the same long `ADMIN_API_SECRET` in
+Vercel and Render. The PIN is never included in the browser bundle.
 
 ---
 
 ## Customizing the Frontend Design
 
-All visual customization is concentrated in a handful of files. You don't need to touch any component logic to rebrand the UI.
+The public site uses the Coastal Ink design system. The palette is centralized in CSS tokens; project stories are maintained in the reviewed portfolio content file.
 
 ### Identity & Links
 
-All public-facing text and URLs live in `Frontend/.env.local`:
+Contact and profile URLs live in `Frontend/.env.local`; Naman-specific page copy and project records live in the frontend components and `portfolio/projects.json`:
 
 ```bash
 NEXT_PUBLIC_NAME=Jane Doe
@@ -318,65 +337,9 @@ NEXT_PUBLIC_CAL_URL=https://cal.com/janedoe/30min
 
 ### Color Palette
 
-All colors are defined as CSS custom properties in [`Frontend/src/app/globals.css`](Frontend/src/app/globals.css). The project uses HSL values so you can change a hue in one place and it cascades everywhere.
+The public and admin screens use the same tokens in [`Frontend/src/app/globals.css`](Frontend/src/app/globals.css). The reference colors are cool mist `#F2F6F4`, ink `#1A2D32`, ocean teal `#285D62`, deep petrol `#0F1D22`, slate `#192A2F`, and sea glass `#A9D0C2`. Light mode is the default; the theme toggle exposes dark mode. Quip's source mark is [`Frontend/public/quip.svg`](Frontend/public/quip.svg), with matching app icons and favicon.
 
-**Light mode (`:root` block):**
-
-```css
-:root {
-  --background: 0 0% 100%;        /* page background */
-  --foreground: 240 10% 4%;       /* primary text */
-  --card: 240 5% 96%;             /* card / input surfaces */
-  --muted-foreground: 240 4% 46%; /* secondary text, timestamps */
-  --border: 240 6% 90%;           /* borders, dividers */
-  --primary: 262 83% 58%;         /* primary accent (violet) */
-  --ring: 262 83% 58%;            /* focus ring */
-}
-```
-
-**Dark mode (`.dark` block):**
-
-```css
-.dark {
-  --background: 240 10% 4%;
-  --foreground: 0 0% 98%;
-  --card: 240 10% 7%;
-  --muted-foreground: 240 5% 65%;
-  --border: 240 4% 16%;
-  --primary: 263 70% 70%;
-  --ring: 263 70% 70%;
-}
-```
-
-Change the HSL values to match your brand. For example, to switch the accent from violet to sky blue, change `262 83% 58%` to `199 89% 48%`.
-
----
-
-### Gradient Accent
-
-The gradient is used for the hero text, the send button, chat bubbles (user messages), and the "Book a Call" button. It is defined in two utility classes in `globals.css`:
-
-```css
-.gradient-text {
-  background: linear-gradient(135deg, #7C3AED 0%, #EC4899 100%);
-  /* violet → pink */
-}
-
-.gradient-bg {
-  background: linear-gradient(135deg, #7C3AED 0%, #EC4899 100%);
-}
-```
-
-Replace the hex values with your own colors. The angle (`135deg`) and stop positions (`0%`, `100%`) can also be adjusted. Example — an ocean gradient:
-
-```css
-.gradient-text {
-  background: linear-gradient(135deg, #0EA5E9 0%, #6366F1 100%);
-}
-.gradient-bg {
-  background: linear-gradient(135deg, #0EA5E9 0%, #6366F1 100%);
-}
-```
+When changing the palette, update both light and dark CSS tokens, the fixed-color hero stage, and the Quip asset. Keep text and control states readable in both themes.
 
 ---
 
@@ -398,20 +361,9 @@ To change the fonts:
 
 ---
 
-### Suggestion Chips
+### Starter Questions
 
-The pre-filled question buttons on the landing screen are defined in [`Frontend/src/app/page.tsx`](Frontend/src/app/page.tsx):
-
-```ts
-const SUGGESTION_CHIPS = [
-  "What are his top skills?",
-  "Tell me about his projects",
-  "What's his work experience?",
-  "Is he open to opportunities?",
-];
-```
-
-Replace these with questions that fit your own profile and use the correct pronouns.
+The three landing-page questions are defined in [`Frontend/src/app/page.tsx`](Frontend/src/app/page.tsx) as `STARTER_QUESTIONS`. Selecting one sends it directly to Quip. The exploration prompts inside Quip Trail live in `QuipMascot.tsx`.
 
 #### Follow-up pills
 
@@ -471,7 +423,8 @@ Groq supports multiple models. See the full list at [console.groq.com/docs/model
 1. Push your fork to GitHub.
 2. Import the repo at [vercel.com/new](https://vercel.com/new).
 3. Set the **Root Directory** to `Frontend`.
-4. Add all `NEXT_PUBLIC_*` variables and `BACKEND_URL` in the Vercel Environment Variables UI.
+4. Add all `NEXT_PUBLIC_*` variables, `BACKEND_URL`, `ADMIN_PIN`, and
+   `ADMIN_API_SECRET` in the Vercel Environment Variables UI.
 5. Deploy.
 
 ### Backend → Render (or Railway)
@@ -482,7 +435,9 @@ Groq supports multiple models. See the full list at [console.groq.com/docs/model
    ```
    uvicorn main:app --host 0.0.0.0 --port $PORT
    ```
-4. Add all backend environment variables (`EMBEDDING_PROVIDER=local` is the right choice on a 512MB instance).
+4. Add all backend environment variables, including the same
+   `ADMIN_API_SECRET` used by Vercel (`EMBEDDING_PROVIDER=local` is the right
+   choice on a 512MB instance).
 5. Deploy. Copy the public URL (e.g. `https://your-service.onrender.com`) and set it as `BACKEND_URL` in your Vercel project, then redeploy the frontend.
 
 > **Memory:** Keep `EMBEDDING_PROVIDER=local`. The FastEmbed/ONNX path is what makes the 512MB Render plan work. The old `sentence-transformers` + PyTorch stack uses well over 512MB and will crash the instance.
@@ -506,7 +461,8 @@ AI_Resume/
 │   ├── database.py          # Supabase client — insert & vector search
 │   ├── embeddings.py        # embeddings singleton — FastEmbed MiniLM or HuggingFace API
 │   ├── ingest.py            # one-shot script to populate Supabase
-│   ├── main.py              # FastAPI app — /chat streaming endpoint
+│   ├── resume_ingestion.py  # PDF extraction, chunking, embedding, publication
+│   ├── main.py              # FastAPI app — chat + protected admin ingestion
 │   ├── requirements.txt     # Python dependencies
 │   ├── resume.md            # ← YOUR DATA: edit this with your resume content
 │   └── supabase_setup.sql   # run once in Supabase SQL Editor to initialize the DB
@@ -517,10 +473,11 @@ AI_Resume/
     ├── package.json
     └── src/
         ├── app/
+        │   ├── admin/             # private résumé publishing interface
         │   ├── api/
-        │   │   └── chat/
-        │   │       └── route.ts   # edge API route — guardrails + proxy to FastAPI
-        │   ├── globals.css        # ← DESIGN: all CSS variables (colors, gradients, animations)
+        │   │   ├── admin/         # PIN session + protected upload proxy
+        │   │   └── chat/          # guardrails + proxy to FastAPI
+        │   ├── globals.css        # ← DESIGN: color tokens and interaction styles
         │   ├── layout.tsx         # ← DESIGN: fonts, ThemeProvider
         │   └── page.tsx           # ← DESIGN: suggestion chips, hero text, chat layout
         └── components/

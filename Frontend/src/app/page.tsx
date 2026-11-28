@@ -1,19 +1,51 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useChat } from "@ai-sdk/react";
 import { TextStreamChatTransport, UIMessage, isTextUIPart } from "ai";
-import { motion, AnimatePresence } from "framer-motion";
-import { Braces, CalendarDays, Github, Linkedin, Mail } from "lucide-react";
-import { ThemeToggle } from "@/components/ThemeToggle";
+import { LayoutGroup, MotionConfig } from "framer-motion";
+import { Plus } from "lucide-react";
 import { MessageList } from "@/components/chat/MessageList";
 import { BottomBar } from "@/components/chat/BottomBar";
-import { BookACallButton } from "@/components/BookACallButton";
-import { BLOCKED_MESSAGE, NO_CONTEXT_MESSAGE } from "@/lib/chat-messages";
+import {
+  QuipProgress,
+  type QuipState,
+} from "@/components/quip/QuipMascot";
+import { QuipCompanion } from "@/components/quip/QuipCompanion";
+import { QuipIcon } from "@/components/quip/QuipIcon";
+import { useQuipVisibility } from "@/components/quip/QuipVisibility";
+import { PortfolioHeader } from "@/components/projects/PortfolioHeader";
+import { ProjectCard } from "@/components/projects/ProjectCard";
+import { PortfolioFooter } from "@/components/projects/PortfolioFooter";
+import { projects, relatedProjects } from "@/lib/projects";
+import {
+  BLOCKED_MESSAGE,
+  NO_CONTEXT_MESSAGE,
+  stripSuggestionPayload,
+} from "@/lib/chat-messages";
+import type { BackendReadiness } from "@/lib/chat-readiness";
 
-// ── Session storage helpers ───────────────────────────────────────────────────
+type StoredEntry = {
+  role: "you" | "ai";
+  text: string;
+  id: string;
+  timestamp: number;
+};
 
-type StoredEntry = { role: "you" | "ai"; text: string; id: string; timestamp: number };
+type StoredSuggestions = { messageId: string; items: string[] };
+
+const SUGGESTIONS_KEY = "chatSuggestions";
+const HEALTH_RETRY_DELAY = 15_000;
+
+const STARTER_QUESTIONS = [
+  "Which projects should I explore?",
+  "How were the hard problems solved?",
+  "What experience backs this work?",
+];
+const HAS_DRAFT_PROJECTS = projects.some((project) => !project.published);
+const QuipHero3D = dynamic(() => import("@/components/quip/QuipHero3D").then((module) => module.QuipHero3D), { ssr: false });
 
 function getOrCreateChatId(): string {
   let id = sessionStorage.getItem("chatId");
@@ -24,95 +56,129 @@ function getOrCreateChatId(): string {
   return id;
 }
 
-function loadSession(): { messages: UIMessage[]; timestamps: Record<string, number> } {
+function loadSession(): {
+  messages: UIMessage[];
+  timestamps: Record<string, number>;
+} {
   try {
     const raw = sessionStorage.getItem("chatMessages");
     if (!raw) return { messages: [], timestamps: {} };
+
     const entries: StoredEntry[] = JSON.parse(raw);
     const timestamps: Record<string, number> = {};
-    const messages: UIMessage[] = entries.map((e) => {
-      timestamps[e.id] = e.timestamp;
+    const messages: UIMessage[] = entries.map((entry) => {
+      timestamps[entry.id] = entry.timestamp;
+      const text =
+        entry.role === "ai"
+          ? stripSuggestionPayload(entry.text)
+          : entry.text;
       return {
-        id: e.id,
-        role: e.role === "you" ? "user" : "assistant",
-        content: e.text,
-        parts: [{ type: "text" as const, text: e.text }],
+        id: entry.id,
+        role: entry.role === "you" ? "user" : "assistant",
+        content: text,
+        parts: [{ type: "text" as const, text }],
       };
     });
+
     return { messages, timestamps };
   } catch {
     return { messages: [], timestamps: {} };
   }
 }
 
-function saveSession(msgs: UIMessage[], timestamps: Record<string, number>) {
+function saveSession(
+  messages: UIMessage[],
+  timestamps: Record<string, number>
+) {
   try {
-    const entries: StoredEntry[] = msgs.map((m) => ({
-      id: m.id,
-      role: m.role === "user" ? "you" : "ai",
-      text: m.parts.filter(isTextUIPart).map((p) => p.text).join(""),
-      timestamp: timestamps[m.id] ?? Date.now(),
+    const entries: StoredEntry[] = messages.map((message) => ({
+      id: message.id,
+      role: message.role === "user" ? "you" : "ai",
+      text:
+        message.role === "assistant"
+          ? stripSuggestionPayload(
+              message.parts
+                .filter(isTextUIPart)
+                .map((part) => part.text)
+                .join("")
+            )
+          : message.parts
+              .filter(isTextUIPart)
+              .map((part) => part.text)
+              .join(""),
+      timestamp: timestamps[message.id] ?? Date.now(),
     }));
+
     sessionStorage.setItem("chatMessages", JSON.stringify(entries));
   } catch {
-    // storage full or unavailable — fail silently
+    // Storage may be full or unavailable.
   }
 }
-
-type StoredSuggestions = { messageId: string; items: string[] };
-
-const SUGGESTIONS_KEY = "chatSuggestions";
 
 function saveSuggestions(value: StoredSuggestions | null) {
   try {
-    if (value) sessionStorage.setItem(SUGGESTIONS_KEY, JSON.stringify(value));
-    else sessionStorage.removeItem(SUGGESTIONS_KEY);
+    if (value) {
+      sessionStorage.setItem(SUGGESTIONS_KEY, JSON.stringify(value));
+    } else {
+      sessionStorage.removeItem(SUGGESTIONS_KEY);
+    }
   } catch {
-    // storage full or unavailable — fail silently
+    // Storage may be full or unavailable.
   }
 }
 
-// Only returns pills that still belong to the last message of the restored chat
-function loadSuggestions(lastMessageId: string | undefined): StoredSuggestions | null {
+function loadSuggestions(
+  lastMessageId: string | undefined
+): StoredSuggestions | null {
   try {
     const raw = sessionStorage.getItem(SUGGESTIONS_KEY);
     if (!raw || !lastMessageId) return null;
+
     const parsed = JSON.parse(raw) as Partial<StoredSuggestions>;
-    if (parsed.messageId !== lastMessageId || !Array.isArray(parsed.items)) return null;
-    const items = parsed.items.filter((s): s is string => typeof s === "string");
-    return items.length > 0 ? { messageId: parsed.messageId, items } : null;
+    if (
+      parsed.messageId !== lastMessageId ||
+      !Array.isArray(parsed.items)
+    ) {
+      return null;
+    }
+
+    const items = parsed.items.filter(
+      (suggestion): suggestion is string => typeof suggestion === "string"
+    );
+
+    return items.length > 0
+      ? { messageId: parsed.messageId, items }
+      : null;
   } catch {
     return null;
   }
 }
 
-const GITHUB_URL = process.env.NEXT_PUBLIC_GITHUB_URL;
-const LINKEDIN_URL = process.env.NEXT_PUBLIC_LINKEDIN_URL;
-const MAIL_URL = process.env.NEXT_PUBLIC_MAIL_URL;
-const NAME = process.env.NEXT_PUBLIC_NAME;
-const TITLE = process.env.NEXT_PUBLIC_TITLE;
-
-const SOCIAL_LINKS = [
-  { icon: Github, label: "GitHub", href: GITHUB_URL },
-  { icon: Linkedin, label: "LinkedIn", href: LINKEDIN_URL },
-  { icon: Mail, label: "Email", href: MAIL_URL },
-];
-
-const SUGGESTION_CHIPS = [
-  "What are his top skills?",
-  "Tell me about his projects",
-  "What's his work experience?",
-  "Is he open to opportunities?",
-];
-
 export default function Home() {
+  const { visible, setVisible } = useQuipVisibility();
   const [input, setInput] = useState("");
+  const [heroInView, setHeroInView] = useState(true);
+  const [workReached, setWorkReached] = useState(false);
+  const [timestamps, setTimestamps] = useState<Record<string, number>>({});
+  const [suggestions, setSuggestions] =
+    useState<StoredSuggestions | null>(null);
+  const [suggestionsLoading, setSuggestionsLoading] = useState(false);
+  const [sessionReady, setSessionReady] = useState(false);
+  const [readiness, setReadiness] =
+    useState<BackendReadiness>("idle");
+
+  const composerRef = useRef<HTMLTextAreaElement>(null);
+  const heroRef = useRef<HTMLElement>(null);
+  const workRef = useRef<HTMLElement>(null);
+  const suggestionsAbortRef = useRef<AbortController | null>(null);
+  const prevStatusRef = useRef("ready");
+  const readinessRef = useRef<BackendReadiness>("idle");
+  const healthPromiseRef = useRef<Promise<void> | null>(null);
+  const healthRetryAtRef = useRef(0);
 
   const [chatId] = useState<string>(() =>
     typeof window !== "undefined" ? getOrCreateChatId() : ""
   );
-
-  const [timestamps, setTimestamps] = useState<Record<string, number>>({});
 
   const {
     messages,
@@ -126,58 +192,111 @@ export default function Home() {
     id: chatId,
   });
 
-  // Restore messages and timestamps from session storage on mount
-  useEffect(() => {
-    const { messages: restored, timestamps: restoredTs } = loadSession();
-    if (restored.length > 0) {
-      setMessages(restored);
-      setTimestamps(restoredTs);
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const updateReadiness = useCallback((next: BackendReadiness) => {
+    readinessRef.current = next;
+    setReadiness(next);
   }, []);
 
-  // Assign timestamps to new messages as they arrive
+  const warmBackend = useCallback(() => {
+    const current = readinessRef.current;
+    const now = Date.now();
+
+    if (
+      current === "ready" ||
+      current === "waking" ||
+      healthPromiseRef.current ||
+      (current === "unavailable" && now < healthRetryAtRef.current)
+    ) {
+      return;
+    }
+
+    updateReadiness("waking");
+
+    const request = fetch("/api/health", {
+      method: "GET",
+      cache: "no-store",
+    })
+      .then((response) => {
+        if (readinessRef.current === "ready") return;
+
+        if (response.ok) {
+          updateReadiness("ready");
+          return;
+        }
+
+        healthRetryAtRef.current = Date.now() + HEALTH_RETRY_DELAY;
+        updateReadiness("unavailable");
+      })
+      .catch(() => {
+        if (readinessRef.current === "ready") return;
+        healthRetryAtRef.current = Date.now() + HEALTH_RETRY_DELAY;
+        updateReadiness("unavailable");
+      })
+      .finally(() => {
+        healthPromiseRef.current = null;
+      });
+
+    healthPromiseRef.current = request;
+  }, [updateReadiness]);
+
   useEffect(() => {
-    setTimestamps((prev) => {
-      const next = { ...prev };
+    const {
+      messages: restored,
+      timestamps: restoredTimestamps,
+    } = loadSession();
+
+    if (restored.length > 0) {
+      setMessages(restored);
+      setTimestamps(restoredTimestamps);
+
+      const last = restored[restored.length - 1];
+      if (last?.role === "assistant") {
+        const saved = loadSuggestions(last.id);
+        if (saved) setSuggestions(saved);
+      }
+    }
+
+    setSessionReady(true);
+    // Restore once after hydration.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    setTimestamps((previous) => {
+      const next = { ...previous };
       let changed = false;
-      for (const msg of messages) {
-        if (!next[msg.id]) {
-          next[msg.id] = Date.now();
+
+      for (const message of messages) {
+        if (!next[message.id]) {
+          next[message.id] = Date.now();
           changed = true;
         }
       }
-      return changed ? next : prev;
+
+      return changed ? next : previous;
     });
   }, [messages]);
 
-  // Persist after each completed exchange
   useEffect(() => {
-    if (messages.length > 0 && status !== "streaming" && status !== "submitted") {
+    if (
+      messages.length > 0 &&
+      status !== "streaming" &&
+      status !== "submitted"
+    ) {
       saveSession(messages, timestamps);
     }
   }, [messages, status, timestamps]);
 
-  // Follow-up question pills, generated after each answer finishes streaming
-  const [suggestions, setSuggestions] = useState<StoredSuggestions | null>(null);
-  const [suggestionsLoading, setSuggestionsLoading] = useState(false);
-  const suggestionsAbortRef = useRef<AbortController | null>(null);
-  const prevStatusRef = useRef(status);
-
-  // Restore the pills for the last answer after a page refresh
   useEffect(() => {
-    const { messages: restored } = loadSession();
-    const last = restored[restored.length - 1];
-    if (last?.role !== "assistant") return;
-    const saved = loadSuggestions(last.id);
-    if (saved) setSuggestions(saved);
-  }, []);
+    if (status === "streaming") {
+      updateReadiness("ready");
+    }
+  }, [status, updateReadiness]);
 
   useEffect(() => {
-    const prev = prevStatusRef.current;
+    const previousStatus = prevStatusRef.current;
     prevStatusRef.current = status;
 
-    // New turn started: drop old pills and cancel any in-flight request
     if (status === "submitted") {
       suggestionsAbortRef.current?.abort();
       setSuggestions(null);
@@ -186,19 +305,43 @@ export default function Home() {
       return;
     }
 
-    // Only react when a response has just finished successfully
-    if (status !== "ready" || (prev !== "streaming" && prev !== "submitted")) return;
+    if (
+      status !== "ready" ||
+      (previousStatus !== "streaming" &&
+        previousStatus !== "submitted")
+    ) {
+      return;
+    }
 
     const lastMessage = messages[messages.length - 1];
     if (!lastMessage || lastMessage.role !== "assistant") return;
 
-    const answer = lastMessage.parts.filter(isTextUIPart).map((p) => p.text).join("").trim();
-    if (!answer || answer === BLOCKED_MESSAGE || answer === NO_CONTEXT_MESSAGE) return;
+    const answer = stripSuggestionPayload(
+      lastMessage.parts
+        .filter(isTextUIPart)
+        .map((part) => part.text)
+        .join("")
+    ).trim();
+
+    if (
+      !answer ||
+      answer === BLOCKED_MESSAGE ||
+      answer === NO_CONTEXT_MESSAGE
+    ) {
+      return;
+    }
 
     const userTexts = messages
-      .filter((m) => m.role === "user")
-      .map((m) => m.parts.filter(isTextUIPart).map((p) => p.text).join("").trim())
+      .filter((message) => message.role === "user")
+      .map((message) =>
+        message.parts
+          .filter(isTextUIPart)
+          .map((part) => part.text)
+          .join("")
+          .trim()
+      )
       .filter(Boolean);
+
     const question = userTexts[userTexts.length - 1];
     if (!question) return;
 
@@ -213,13 +356,24 @@ export default function Home() {
       body: JSON.stringify({ question, answer, asked: userTexts }),
       signal: controller.signal,
     })
-      .then((res) => (res.ok ? res.json() : { suggestions: [] }))
+      .then((response) =>
+        response.ok ? response.json() : { suggestions: [] }
+      )
       .then((data: { suggestions?: unknown }) => {
         if (controller.signal.aborted) return;
+
         const items = Array.isArray(data.suggestions)
-          ? data.suggestions.filter((s): s is string => typeof s === "string")
+          ? data.suggestions.filter(
+              (suggestion): suggestion is string =>
+                typeof suggestion === "string"
+            )
           : [];
-        const next = items.length > 0 ? { messageId: lastMessage.id, items } : null;
+
+        const next =
+          items.length > 0
+            ? { messageId: lastMessage.id, items }
+            : null;
+
         setSuggestions(next);
         saveSuggestions(next);
         setSuggestionsLoading(false);
@@ -230,130 +384,215 @@ export default function Home() {
       });
   }, [status, messages]);
 
-  // Cancel any pending suggestion request on unmount
-  useEffect(() => () => suggestionsAbortRef.current?.abort(), []);
+  useEffect(
+    () => () => suggestionsAbortRef.current?.abort(),
+    []
+  );
 
   const hasChat = messages.length > 0;
+  useEffect(() => {
+    if (!sessionReady || hasChat || !heroRef.current) return;
+    const observer = new IntersectionObserver(([entry]) => setHeroInView(entry.isIntersecting), { threshold: 0 });
+    observer.observe(heroRef.current);
+    return () => observer.disconnect();
+  }, [sessionReady, hasChat]);
+  useEffect(() => {
+    if (!sessionReady || hasChat || !workRef.current) return;
+    let frame = 0;
+    function update() {
+      frame = 0;
+      const top = workRef.current?.getBoundingClientRect().top;
+      if (top !== undefined) setWorkReached(top <= window.innerHeight - 96);
+    }
+    function scheduleUpdate() {
+      if (!frame) frame = requestAnimationFrame(update);
+    }
+    update();
+    window.addEventListener("scroll", scheduleUpdate, { passive: true });
+    window.addEventListener("resize", scheduleUpdate);
+    return () => {
+      window.removeEventListener("scroll", scheduleUpdate);
+      window.removeEventListener("resize", scheduleUpdate);
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, [sessionReady, hasChat]);
+  const isDisabled =
+    status === "submitted" || status === "streaming";
+  const discoveries = messages.filter((message) => {
+    if (message.role !== "assistant") return false;
+    const text = message.parts
+      .filter(isTextUIPart)
+      .map((part) => part.text)
+      .join("")
+      .trim();
+    return text && text !== BLOCKED_MESSAGE && text !== NO_CONTEXT_MESSAGE;
+  }).length;
+  const quipState: QuipState =
+    status === "submitted"
+      ? "searching"
+      : status === "streaming"
+        ? "speaking"
+        : suggestionsLoading
+          ? "celebrating"
+          : input.trim()
+            ? "listening"
+            : "idle";
+  const lastUser = [...messages].reverse().find((message) => message.role === "user");
+  const lastQuestion = lastUser?.parts.filter(isTextUIPart).map((part) => part.text).join("") ?? "";
+  const work = relatedProjects(lastQuestion);
 
   function submit(text: string) {
     const trimmed = text.trim();
-    if (!trimmed || status === "submitted" || status === "streaming") return;
+    if (!trimmed || isDisabled) return;
+
+    warmBackend();
     sendMessage({ text: trimmed });
     setInput("");
   }
 
-  function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  function handleSubmit(event: React.FormEvent) {
+    event.preventDefault();
     submit(input);
   }
 
-  const isDisabled = status === "submitted" || status === "streaming";
+  function handleStarterQuestion(question: string) {
+    setInput(question);
+    warmBackend();
+    requestAnimationFrame(() => composerRef.current?.focus());
+  }
+
+  function scrollToSelectedWork(event: React.MouseEvent<HTMLAnchorElement>) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !workRef.current) return;
+    event.preventDefault();
+    if (window.location.hash !== "#selected-work") {
+      window.history.pushState(null, "", "#selected-work");
+    }
+    workRef.current.focus({ preventScroll: true });
+    workRef.current.scrollIntoView({
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+      block: "start",
+    });
+  }
+
+  function startNewConversation() {
+    suggestionsAbortRef.current?.abort();
+    setMessages([]);
+    setTimestamps({});
+    setSuggestions(null);
+    setSuggestionsLoading(false);
+    setInput("");
+    saveSuggestions(null);
+
+    try {
+      sessionStorage.removeItem("chatMessages");
+    } catch {
+      // Storage may be unavailable.
+    }
+
+    requestAnimationFrame(() => composerRef.current?.focus());
+  }
 
   return (
-    <div className="min-h-screen bg-background flex flex-col">
-      {/* Navbar */}
-      <motion.header
-        initial={{ opacity: 0, y: -16 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4 }}
-        className="flex items-center justify-between px-4 py-3 sm:px-6 sm:py-4 border-b border-border sticky top-0 bg-background/80 backdrop-blur-md z-10"
-      >
-        <div className="flex items-center gap-2 font-mono text-sm font-medium">
-          <Braces className="w-4 h-4 text-violet-500" />
-          <span>{TITLE}</span>
-        </div>
-        <nav className="flex items-center gap-3">
-          {SOCIAL_LINKS.map(({ icon: Icon, label, href }) => (
-            <a
-              key={label}
-              href={href}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={label}
-              className="text-muted-foreground hover:text-foreground transition-colors"
-            >
-              <Icon className="w-4 h-4" />
-            </a>
-          ))}
-          <a
-            href={process.env.NEXT_PUBLIC_CAL_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="Book a Call"
-            className="[@media(min-width:980px)]:hidden text-muted-foreground hover:text-foreground transition-colors"
-          >
-            <CalendarDays className="w-4 h-4" />
-          </a>
-          <ThemeToggle />
-        </nav>
-      </motion.header>
-
-      {/* Main content */}
-      <main className="flex-1 flex flex-col pb-32 sm:pb-28 overflow-hidden">
-        {/* Hero — empty state */}
-        <AnimatePresence>
-          {!hasChat && (
-            <motion.section
-              key="hero"
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -20, transition: { duration: 0.25 } }}
-              transition={{ duration: 0.4 }}
-              className="flex flex-col items-center justify-center flex-1 text-center px-4 sm:px-6 gap-6 sm:gap-8"
-            >
-              <div className="space-y-3">
-                <h1 className="text-3xl sm:text-5xl md:text-6xl font-bold tracking-tight gradient-text">
-                  Hello.
-                </h1>
-                <h2 className="text-2xl sm:text-4xl md:text-5xl font-bold tracking-tight text-foreground">
-                  Ask anything about {NAME}.
-                </h2>
+    <MotionConfig reducedMotion="user">
+      <LayoutGroup>
+        <div className="portfolio-shell min-h-dvh text-foreground">
+          <PortfolioHeader onHome={hasChat ? startNewConversation : undefined} />
+          {sessionReady && hasChat ? (
+            <main className="mx-auto w-full max-w-7xl px-4 pb-24 pt-7 sm:px-6 sm:pt-10 lg:px-10">
+              <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Conversation</p>
+                  <h1 className="mt-2 text-3xl font-semibold tracking-[-0.055em] sm:text-4xl">Follow the work.</h1>
+                </div>
+                <div className="flex items-center gap-2">
+                  <div data-quip-anchor="trail">
+                    <QuipProgress discoveries={discoveries} state={quipState} onSelectQuest={handleStarterQuestion} />
+                  </div>
+                  <button type="button" onClick={startNewConversation} className="inline-flex min-h-10 items-center gap-2 rounded-full border border-border bg-card px-4 text-sm font-medium text-foreground transition-colors hover:bg-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+                    <Plus className="h-4 w-4" /> New conversation
+                  </button>
+                </div>
               </div>
-
-              <div className="flex flex-wrap justify-center gap-2 max-w-xs sm:max-w-xl">
-                {SUGGESTION_CHIPS.map((chip, i) => (
-                  <motion.button
-                    key={chip}
-                    type="button"
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.3, delay: 0.15 + i * 0.06 }}
-                    onClick={() => submit(chip)}
-                    className="px-3 sm:px-4 py-1.5 sm:py-2 rounded-full border border-border bg-transparent text-muted-foreground text-xs sm:text-sm hover:border-violet-400 hover:text-violet-500 hover:bg-violet-50 dark:hover:bg-violet-950/30 transition-all duration-200"
-                  >
-                    {chip}
-                  </motion.button>
-                ))}
+              <div className="grid gap-6 lg:grid-cols-[minmax(0,1.45fr)_minmax(18rem,0.8fr)] lg:items-start">
+                <section className="flex h-[min(76dvh,780px)] min-h-[540px] flex-col overflow-hidden rounded-[1.75rem] border border-border bg-card shadow-[0_25px_70px_-55px_rgba(15,29,34,0.48)]">
+                  <div className="flex items-center gap-3 border-b border-border px-5 py-4 sm:px-7">
+                    <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-secondary text-primary"><QuipIcon state={quipState} className="h-7 w-7" /></span>
+                    <div>
+                      <h2 className="text-sm font-semibold">Your guide</h2>
+                      <p className="text-xs text-muted-foreground">Projects, experience, and decisions</p>
+                    </div>
+                  </div>
+                  <MessageList messages={messages} status={status} error={error} regenerate={regenerate} timestamps={timestamps} suggestions={suggestions?.items ?? []} suggestionsMessageId={suggestions?.messageId ?? null} suggestionsLoading={suggestionsLoading} onSelectSuggestion={submit} readiness={readiness} />
+                  <BottomBar ref={composerRef} input={input} setInput={setInput} onSubmit={handleSubmit} disabled={isDisabled} mode="conversation" readiness={readiness} onIntent={warmBackend} />
+                </section>
+                <aside className="lg:sticky lg:top-6">
+                  <div className="rounded-[1.75rem] border border-border bg-secondary/45 p-5 sm:p-6">
+                    <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">{work.label}</p>
+                    <h2 className="mt-3 text-2xl font-semibold leading-tight tracking-[-0.045em]">Take a closer look.</h2>
+                    <p className="mt-2 text-sm leading-6 text-muted-foreground">These project pages are curated separately from the chat answer, so you can inspect what has been reviewed.</p>
+                    <div className="mt-5 grid gap-3">
+                      {work.items.map((project) => <ProjectCard key={project.slug} project={project} compact />)}
+                    </div>
+                    <Link href="/projects" className="mt-5 inline-flex min-h-10 items-center text-sm font-semibold text-primary underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">See all work</Link>
+                  </div>
+                </aside>
               </div>
-            </motion.section>
+            </main>
+          ) : (
+            <main>
+              <section ref={heroRef} className="hero-ambient border-b border-border/70">
+                <div className="hero-screen mx-auto grid w-full max-w-7xl gap-9 px-4 py-10 sm:px-6 sm:py-12 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:items-center lg:gap-10 lg:px-10 lg:py-5">
+                <div className="max-w-xl">
+                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary"> Naman Gupta · Software engineer</p>
+                  <h1 className="mt-5 text-5xl font-semibold leading-[0.98] tracking-[-0.07em] sm:text-6xl xl:text-7xl">A portfolio you can talk to.</h1>
+                  <p className="mt-5 max-w-lg text-base leading-7 text-muted-foreground sm:text-lg">Ask about projects, experience, and the decisions behind them. Then open the work that interests you.</p>
+                  <div className="mt-6 flex flex-wrap items-center gap-4">
+                    <Link href="/projects" className="inline-flex min-h-11 items-center justify-center rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">Explore the work</Link>
+                    {process.env.NEXT_PUBLIC_RESUME_URL && <a href={process.env.NEXT_PUBLIC_RESUME_URL} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-sm font-semibold text-foreground underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">View résumé</a>}
+                  </div>
+                  <a href="#selected-work" onClick={scrollToSelectedWork} className="mt-8 hidden w-fit text-sm font-medium text-muted-foreground underline underline-offset-4 transition-colors hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary lg:inline-flex">Scroll to selected work ↓</a>
+                </div>
+                <div className="coastal-stage relative overflow-hidden rounded-[2rem] border border-[#A9D0C2]/20 p-5 shadow-[0_35px_80px_-45px_rgba(8,29,34,0.7)] sm:p-7 lg:p-7">
+                  <div className="pointer-events-none absolute inset-0 opacity-60" aria-hidden="true" />
+                  {visible && <div className="relative flex min-h-36 items-center justify-between gap-2 sm:min-h-40">
+                    <div className="self-start pt-2">
+                      <p className="text-xs font-semibold uppercase tracking-[0.17em] text-[#A9D0C2]">Meet Quip</p>
+                      <p className="mt-2 max-w-[12rem] text-sm leading-6 text-[#B1C4C1]">A curious little guide to the work.</p>
+                    </div>
+                    <div className="relative"><QuipHero3D state={quipState} active={heroInView} /><button type="button" onClick={() => setVisible(false)} className="absolute right-0 top-0 rounded-lg px-2 py-1 text-xs text-[#B1C4C1] transition-colors hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#A9D0C2]" aria-label="Hide the guide">Hide</button></div>
+                  </div>}
+                  <h2 className={`relative max-w-xl text-4xl font-semibold leading-[1.05] tracking-[-0.055em] text-[#EEF4F1] sm:text-[2.65rem] ${visible ? "mt-2" : "mt-0"}`}>Ask about the work.</h2>
+                  <p className="relative mt-3 max-w-lg text-sm leading-6 text-[#B1C4C1]">Choose a starting point or ask your own question. Your guide will search the available portfolio context.</p>
+                  <div className="relative mt-5" data-quip-anchor="composer">
+                    <BottomBar ref={composerRef} input={input} setInput={setInput} onSubmit={handleSubmit} disabled={isDisabled} mode="hero" readiness={readiness} onIntent={warmBackend} />
+                  </div>
+                  <div className="relative mt-4 grid gap-2 sm:grid-cols-3">
+                    {STARTER_QUESTIONS.map((question) => (
+                      <button key={question} type="button" onClick={() => submit(question)} className="min-h-12 rounded-xl border border-[#A9D0C2]/20 bg-white/[0.045] px-3 py-2.5 text-left text-[0.82rem] font-medium leading-5 text-[#EEF4F1] transition-colors hover:border-[#A9D0C2]/55 hover:bg-white/[0.08] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A9D0C2] sm:min-h-[4.5rem]">{question}</button>
+                    ))}
+                  </div>
+                  <p className="relative mt-3 text-xs leading-5 text-[#B1C4C1]">Answers use reviewed project stories and any available résumé context.</p>
+                </div>
+                </div>
+              </section>
+              <section ref={workRef} id="selected-work" tabIndex={-1} className="scroll-mt-4 bg-card/45">
+                <div className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 lg:px-10 lg:py-20">
+                  <div className="grid gap-5 sm:grid-cols-[minmax(0,1fr)_20rem] sm:items-end">
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Selected work</p>
+                      <h2 className="mt-3 text-4xl font-semibold tracking-[-0.06em] sm:text-5xl">Start with a project.</h2>
+                    </div>
+                    <p className="text-sm leading-7 text-muted-foreground">{HAS_DRAFT_PROJECTS ? "Three case study outlines are in place. Verified stories and artifacts will fill them as they are approved." : "Explore the system designs, decisions, and outcomes behind three selected projects."}</p>
+                  </div>
+                  <div className="mt-8 grid gap-4 md:grid-cols-2 xl:grid-cols-3">{projects.map((project) => <ProjectCard key={project.slug} project={project} />)}</div>
+                </div>
+              </section>
+            </main>
           )}
-        </AnimatePresence>
-
-        {/* Chat messages — chat state */}
-        {hasChat && (
-          <MessageList
-            messages={messages}
-            status={status}
-            error={error}
-            regenerate={regenerate}
-            timestamps={timestamps}
-            suggestions={suggestions?.items ?? []}
-            suggestionsMessageId={suggestions?.messageId ?? null}
-            suggestionsLoading={suggestionsLoading}
-            onSelectSuggestion={submit}
-          />
-        )}
-      </main>
-
-      {/* Fixed bottom bar — always visible */}
-      <BottomBar
-        input={input}
-        setInput={setInput}
-        onSubmit={handleSubmit}
-        disabled={isDisabled}
-      />
-
-      <BookACallButton />
-    </div>
+          <PortfolioFooter />
+          {!hasChat && workReached && <QuipCompanion state={quipState} onAsk={submit} prompts={STARTER_QUESTIONS} />}
+        </div>
+      </LayoutGroup>
+    </MotionConfig>
   );
 }
