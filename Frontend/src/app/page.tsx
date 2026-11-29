@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useChat } from "@ai-sdk/react";
@@ -25,7 +25,7 @@ import {
   NO_CONTEXT_MESSAGE,
   stripSuggestionPayload,
 } from "@/lib/chat-messages";
-import type { BackendReadiness } from "@/lib/chat-readiness";
+import { useBackendReadiness } from "@/lib/use-backend-readiness";
 import { capturePortfolioEvent } from "@/lib/analytics";
 
 type StoredEntry = {
@@ -38,7 +38,6 @@ type StoredEntry = {
 type StoredSuggestions = { messageId: string; items: string[] };
 
 const SUGGESTIONS_KEY = "chatSuggestions";
-const HEALTH_RETRY_DELAY = 15_000;
 
 const STARTER_QUESTIONS = [
   "Which projects should I explore?",
@@ -165,17 +164,13 @@ export default function Home() {
     useState<StoredSuggestions | null>(null);
   const [suggestionsLoading, setSuggestionsLoading] = useState(false);
   const [sessionReady, setSessionReady] = useState(false);
-  const [readiness, setReadiness] =
-    useState<BackendReadiness>("idle");
+  const { readiness, wakeBackend: warmBackend, markBackendReady } = useBackendReadiness();
 
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const heroRef = useRef<HTMLElement>(null);
   const workRef = useRef<HTMLElement>(null);
   const suggestionsAbortRef = useRef<AbortController | null>(null);
   const prevStatusRef = useRef("ready");
-  const readinessRef = useRef<BackendReadiness>("idle");
-  const healthPromiseRef = useRef<Promise<void> | null>(null);
-  const healthRetryAtRef = useRef(0);
 
   const [chatId] = useState<string>(() =>
     typeof window !== "undefined" ? getOrCreateChatId() : ""
@@ -192,53 +187,6 @@ export default function Home() {
     transport: new TextStreamChatTransport({ api: "/api/chat" }),
     id: chatId,
   });
-
-  const updateReadiness = useCallback((next: BackendReadiness) => {
-    readinessRef.current = next;
-    setReadiness(next);
-  }, []);
-
-  const warmBackend = useCallback(() => {
-    const current = readinessRef.current;
-    const now = Date.now();
-
-    if (
-      current === "ready" ||
-      current === "waking" ||
-      healthPromiseRef.current ||
-      (current === "unavailable" && now < healthRetryAtRef.current)
-    ) {
-      return;
-    }
-
-    updateReadiness("waking");
-
-    const request = fetch("/api/health", {
-      method: "GET",
-      cache: "no-store",
-    })
-      .then((response) => {
-        if (readinessRef.current === "ready") return;
-
-        if (response.ok) {
-          updateReadiness("ready");
-          return;
-        }
-
-        healthRetryAtRef.current = Date.now() + HEALTH_RETRY_DELAY;
-        updateReadiness("unavailable");
-      })
-      .catch(() => {
-        if (readinessRef.current === "ready") return;
-        healthRetryAtRef.current = Date.now() + HEALTH_RETRY_DELAY;
-        updateReadiness("unavailable");
-      })
-      .finally(() => {
-        healthPromiseRef.current = null;
-      });
-
-    healthPromiseRef.current = request;
-  }, [updateReadiness]);
 
   useEffect(() => {
     const {
@@ -290,9 +238,9 @@ export default function Home() {
 
   useEffect(() => {
     if (status === "streaming") {
-      updateReadiness("ready");
+      markBackendReady();
     }
-  }, [status, updateReadiness]);
+  }, [status, markBackendReady]);
 
   useEffect(() => {
     const previousStatus = prevStatusRef.current;
@@ -565,7 +513,7 @@ export default function Home() {
                       <h2 className="mt-3 text-3xl font-semibold leading-[1.05] tracking-[-0.055em] text-[#EEF4F1] sm:text-[2.65rem]">Ask Quip.</h2>
                       <p className="mt-2 text-base font-medium leading-snug tracking-[-0.02em] text-[#A9D0C2] sm:text-lg">Small braces. Big answers.</p>
                     </div>
-                    {visible && <div className="relative"><QuipHero3D state={quipState} active={heroInView} /><button type="button" onClick={() => setVisible(false)} className="absolute right-0 top-0 rounded-lg px-2 py-1 text-xs text-[#B1C4C1] transition-colors hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#A9D0C2]" aria-label="Hide the guide">Hide</button></div>}
+                    {visible && <div className="relative"><QuipHero3D state={quipState} active={heroInView} onInteract={warmBackend} /><button type="button" onClick={() => setVisible(false)} className="absolute right-0 top-0 rounded-lg px-2 py-1 text-xs text-[#B1C4C1] transition-colors hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#A9D0C2]" aria-label="Hide the guide">Hide</button></div>}
                   </div>
                   <p className="relative mt-3 max-w-lg text-sm leading-6 text-[#B1C4C1]">Ask about my projects, experience, or the decisions behind them.</p>
                   <div className="relative mt-4" data-quip-anchor="composer">
@@ -595,7 +543,7 @@ export default function Home() {
             </main>
           )}
           <PortfolioFooter />
-          {!hasChat && workReached && <QuipCompanion state={quipState} onAsk={submit} prompts={STARTER_QUESTIONS} />}
+          {!hasChat && workReached && <QuipCompanion state={quipState} onAsk={submit} onOpen={warmBackend} prompts={STARTER_QUESTIONS} />}
         </div>
       </LayoutGroup>
     </MotionConfig>

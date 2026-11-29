@@ -9,7 +9,7 @@ import { QuipCompanion } from "@/components/quip/QuipCompanion";
 import { MessageList } from "@/components/chat/MessageList";
 import { BottomBar } from "@/components/chat/BottomBar";
 import { stripSuggestionPayload } from "@/lib/chat-messages";
-import type { BackendReadiness } from "@/lib/chat-readiness";
+import { useBackendReadiness } from "@/lib/use-backend-readiness";
 import { capturePortfolioEvent } from "@/lib/analytics";
 
 type StoredEntry = { role: "you" | "ai"; text: string; id: string; timestamp: number };
@@ -27,7 +27,7 @@ export function ProjectChatDock({ projectTitle }: { projectTitle?: string }) {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
   const [hydrated, setHydrated] = useState(false);
-  const [readiness, setReadiness] = useState<BackendReadiness>("idle");
+  const { readiness, wakeBackend, markBackendReady } = useBackendReadiness();
   const [timestamps, setTimestamps] = useState<Record<string, number>>({});
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
@@ -36,6 +36,10 @@ export function ProjectChatDock({ projectTitle }: { projectTitle?: string }) {
     transport: new TextStreamChatTransport({ api: "/api/chat" }),
     id: chatId,
   });
+
+  useEffect(() => {
+    if (status === "streaming") markBackendReady();
+  }, [status, markBackendReady]);
 
   useEffect(() => {
     try {
@@ -124,6 +128,7 @@ export function ProjectChatDock({ projectTitle }: { projectTitle?: string }) {
     const text = input.trim();
     if (!text || busy) return;
     capturePortfolioEvent("portfolio_question_submitted", { surface: "project_chat", entry_point: "composer" });
+    wakeBackend();
     sendMessage({ text });
     setInput("");
   }
@@ -134,6 +139,7 @@ export function ProjectChatDock({ projectTitle }: { projectTitle?: string }) {
       setInput(text);
     } else {
       capturePortfolioEvent("portfolio_question_submitted", { surface: "project_chat", entry_point: "companion" });
+      wakeBackend();
       sendMessage({ text });
     }
   }
@@ -143,6 +149,7 @@ export function ProjectChatDock({ projectTitle }: { projectTitle?: string }) {
       <QuipCompanion
         state={quipState}
         onAsk={askFromCompanion}
+        onOpen={wakeBackend}
         prompts={projectTitle ? [`What is ${projectTitle}?`, `What was the contribution to ${projectTitle}?`] : ["Which projects should I explore?", "What decisions shaped the projects?"]}
       />
       {open && (
@@ -169,11 +176,7 @@ export function ProjectChatDock({ projectTitle }: { projectTitle?: string }) {
                 </div>
               )}
             </div>
-            <BottomBar ref={composerRef} input={input} setInput={setInput} onSubmit={submit} disabled={busy} mode="conversation" readiness={readiness} onIntent={() => {
-              if (readiness !== "idle") return;
-              setReadiness("waking");
-              fetch("/api/health").then((response) => setReadiness(response.ok ? "ready" : "unavailable")).catch(() => setReadiness("unavailable"));
-            }} />
+            <BottomBar ref={composerRef} input={input} setInput={setInput} onSubmit={submit} disabled={busy} mode="conversation" readiness={readiness} onIntent={wakeBackend} />
           </section>
         </div>
       )}
