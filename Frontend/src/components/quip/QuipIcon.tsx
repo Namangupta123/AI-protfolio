@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { motion, useAnimationControls, useMotionValue, useReducedMotion, useSpring } from "framer-motion";
+import { motion, useMotionValue, useReducedMotion, useSpring } from "framer-motion";
 import { cn } from "@/lib/utils";
 
 export type QuipState = "idle" | "listening" | "searching" | "speaking" | "celebrating";
@@ -10,7 +10,6 @@ interface QuipIconProps {
   state?: QuipState;
   className?: string;
   title?: string;
-  highFiveId?: number;
   variant?: "mark" | "character";
   followPointer?: boolean;
   openFace?: boolean;
@@ -27,7 +26,6 @@ export function QuipIcon({
   state = "idle",
   className,
   title,
-  highFiveId = 0,
   variant = "mark",
   followPointer = false,
   openFace = false,
@@ -41,34 +39,6 @@ export function QuipIcon({
   const character = variant === "character";
   const searching = state === "searching";
   const speaking = state === "speaking";
-  const celebrating = state === "celebrating";
-  const highFiveActive = celebrating;
-  const armControls = useAnimationControls();
-  const wristControls = useAnimationControls();
-  const handControls = useAnimationControls();
-  const impactControls = useAnimationControls();
-
-  useEffect(() => {
-    if (!character || reduceMotion) return;
-    if (!highFiveActive) {
-      armControls.stop();
-      wristControls.stop();
-      handControls.stop();
-      impactControls.stop();
-      armControls.set({ rotate: 0, y: 0 });
-      wristControls.set({ rotate: 180 });
-      handControls.set({ scale: 1 });
-      impactControls.set({ opacity: 0, scale: 0.5 });
-      return;
-    }
-
-    const transition = { duration: 1.3, times: [0, 0.09, 0.33, 0.43, 0.54, 0.7, 1], ease: "easeInOut" as const };
-    void armControls.start({ rotate: [0, 7, -73, -116, -108, -108, 0], y: [0, 0, -1, -3, -3, -3, 0], transition });
-    void wristControls.start({ rotate: [180, 175, 132, 113, 109, 109, 180], transition });
-    void handControls.start({ scale: [1, 1, 1, 1.18, 1.08, 1.05, 1], transition });
-    void impactControls.start({ opacity: [0, 0, 0, 1, 0.8, 0, 0], scale: [0.5, 0.5, 0.5, 1, 1.25, 1.45, 1.45], transition });
-  }, [character, highFiveActive, highFiveId, reduceMotion, armControls, wristControls, handControls, impactControls]);
-
   useEffect(() => {
     if (!followPointer || reduceMotion) {
       pupilX.set(0);
@@ -116,15 +86,13 @@ export function QuipIcon({
   }, [followPointer, reduceMotion, pupilX, pupilY]);
 
   return (
-    <motion.svg
+    <svg
       ref={svgRef}
       viewBox={character ? "-4 0 120 130" : "13 15 86 79"}
       fill="none"
       className={cn("overflow-visible", className)}
       role={title ? "img" : undefined}
       aria-hidden={title ? undefined : true}
-      animate={character && highFiveActive && !reduceMotion ? { y: [0, 1.5, -2.5, -1, 0] } : { y: 0 }}
-      transition={{ duration: reduceMotion ? 0 : 1.3, times: [0, 0.09, 0.43, 0.7, 1], ease: "easeInOut" }}
     >
       {title && <title>{title}</title>}
 
@@ -141,20 +109,12 @@ export function QuipIcon({
           <path d="M28 57c-10 1-17 7-19 17" stroke={INK} strokeWidth="3.8" strokeLinecap="round" />
           <path d="M9 70c-5 0-8 4-8 9 0 5 4 8 9 8 4 0 7-2 8-6 3-1 4-3 3-6-1-3-4-4-6-1-2-3-4-4-6-4Z" fill={FACE} stroke={KEYLINE} strokeWidth="7" strokeLinejoin="round" />
           <path d="M9 70c-5 0-8 4-8 9 0 5 4 8 9 8 4 0 7-2 8-6 3-1 4-3 3-6-1-3-4-4-6-1-2-3-4-4-6-4Z" fill={FACE} stroke={INK} strokeWidth="3.5" strokeLinejoin="round" />
-          <motion.g
-            style={{ transformOrigin: "84px 56px" }}
-            animate={reduceMotion ? { rotate: highFiveActive ? -108 : 0, y: highFiveActive ? -3 : 0 } : armControls}
-            transition={{ duration: 0 }}
-          >
-            <path d="M84 57c10 1 17 8 19 17" stroke={KEYLINE} strokeWidth="7.8" strokeLinecap="round" />
-            <path d="M84 57c10 1 17 8 19 17" stroke={INK} strokeWidth="3.8" strokeLinecap="round" />
-            <motion.g style={{ transformOrigin: "103px 79px" }} initial={{ rotate: 180 }} animate={reduceMotion ? { rotate: highFiveActive ? 102 : 180 } : wristControls} transition={{ duration: 0 }}>
-              <motion.g style={{ transformOrigin: "103px 79px" }} animate={reduceMotion ? { scale: 1 } : handControls}>
-                <path d="M9 70c-5 0-8 4-8 9 0 5 4 8 9 8 4 0 7-2 8-6 3-1 4-3 3-6-1-3-4-4-6-1-2-3-4-4-6-4Z" fill={FACE} stroke={KEYLINE} strokeWidth="7" strokeLinejoin="round" transform="translate(112 0) scale(-1 1)" />
-                <path d="M9 70c-5 0-8 4-8 9 0 5 4 8 9 8 4 0 7-2 8-6 3-1 4-3 3-6-1-3-4-4-6-1-2-3-4-4-6-4Z" fill={FACE} stroke={INK} strokeWidth="3.5" strokeLinejoin="round" transform="translate(112 0) scale(-1 1)" />
-              </motion.g>
-            </motion.g>
-          </motion.g>
+          <path d="M84 57c10 1 17 8 19 17" stroke={KEYLINE} strokeWidth="7.8" strokeLinecap="round" />
+          <path d="M84 57c10 1 17 8 19 17" stroke={INK} strokeWidth="3.8" strokeLinecap="round" />
+          <g transform="rotate(180 103 79)">
+            <path d="M9 70c-5 0-8 4-8 9 0 5 4 8 9 8 4 0 7-2 8-6 3-1 4-3 3-6-1-3-4-4-6-1-2-3-4-4-6-4Z" fill={FACE} stroke={KEYLINE} strokeWidth="7" strokeLinejoin="round" transform="translate(112 0) scale(-1 1)" />
+            <path d="M9 70c-5 0-8 4-8 9 0 5 4 8 9 8 4 0 7-2 8-6 3-1 4-3 3-6-1-3-4-4-6-1-2-3-4-4-6-4Z" fill={FACE} stroke={INK} strokeWidth="3.5" strokeLinejoin="round" transform="translate(112 0) scale(-1 1)" />
+          </g>
         </>
       )}
 
@@ -195,19 +155,6 @@ export function QuipIcon({
         )}
       </motion.g>
 
-      {character && (
-        <motion.g
-          stroke={INK}
-          strokeWidth="2.8"
-          strokeLinecap="round"
-          initial={{ opacity: 0, scale: 0.5 }}
-          animate={reduceMotion ? { opacity: highFiveActive ? 0.8 : 0, scale: 1 } : impactControls}
-          transition={{ duration: 0 }}
-          style={{ transformOrigin: "99px 27px" }}
-        >
-          <path d="M99 15V9M111 20l5-5M112 31h6" />
-        </motion.g>
-      )}
-    </motion.svg>
+    </svg>
   );
 }

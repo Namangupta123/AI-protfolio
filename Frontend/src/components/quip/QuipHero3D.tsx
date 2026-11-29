@@ -283,11 +283,22 @@ export function QuipHero3D({ state, active, onInteract }: { state: QuipState; ac
     timer.current = setTimeout(() => setCelebrating(false), HIGH_FIVE_SECONDS * 1000);
   }
 
+  const showing3D = supported === true && active;
+
+  function interact() {
+    if (showing3D) {
+      highFive();
+      return;
+    }
+    onInteract?.();
+    document.querySelector<HTMLTextAreaElement>("#portfolio-question-hero")?.focus();
+  }
+
   return (
     <div className="relative flex h-28 w-24 shrink-0 flex-col items-center justify-center sm:h-40 sm:w-40">
       <div className="pointer-events-none absolute inset-4 rounded-full bg-[#A9D0C2]/10 blur-2xl" />
-      <button ref={buttonRef} type="button" onClick={highFive} aria-label="Give the guide a high five" className="relative h-full w-full rounded-3xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A9D0C2]">
-        {supported && active ? (
+      <button ref={buttonRef} type="button" onClick={interact} aria-label={showing3D ? "Give the guide a high five" : "Focus the chat question field"} className="relative h-full w-full rounded-3xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A9D0C2]">
+        {showing3D ? (
           <Canvas dpr={[1, 1.5]} frameloop={reducedMotion ? "demand" : "always"} camera={{ position: [0, 0, 6.5], fov: 42 }} gl={{ alpha: true, antialias: true, powerPreference: "low-power" }} aria-hidden="true">
             <ambientLight intensity={1.6} />
             <directionalLight position={[-3, 4, 5]} intensity={2.2} color="#f4fff8" />
@@ -299,10 +310,10 @@ export function QuipHero3D({ state, active, onInteract }: { state: QuipState; ac
             <Character gaze={gaze} state={state} celebrating={celebrating} highFiveId={highFiveId} reducedMotion={reducedMotion} />
           </Canvas>
         ) : (
-          <QuipIcon state={celebrating ? "celebrating" : state} highFiveId={highFiveId} variant="character" openFace followPointer={!reducedMotion} className="mx-auto h-full w-auto max-w-full drop-shadow-lg" />
+          <QuipIcon state={state} variant="character" openFace followPointer={!reducedMotion} className="mx-auto h-full w-auto max-w-full drop-shadow-lg" />
         )}
       </button>
-      <span aria-live="polite" className="pointer-events-none absolute -bottom-1 text-[0.65rem] font-medium tracking-wide text-[#B1C4C1]">{celebrating ? "High five!" : "Tap for a high five"}</span>
+      <span aria-live="polite" className="pointer-events-none absolute -bottom-1 text-[0.65rem] font-medium tracking-wide text-[#B1C4C1]">{showing3D ? (celebrating ? "High five!" : "Tap for a high five") : "Ask me below"}</span>
     </div>
   );
 }
