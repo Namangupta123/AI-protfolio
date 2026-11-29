@@ -66,10 +66,12 @@ function rememberPosition(point: Point): SavedPosition {
 export function QuipCompanion({
   state,
   onAsk,
+  onOpen,
   prompts = ["Which projects should I explore?", "What decisions shaped the projects?"],
 }: {
   state: QuipState;
   onAsk: (question: string) => void;
+  onOpen?: () => void;
   prompts?: string[];
 }) {
   const { visible, setVisible } = useQuipVisibility();
@@ -295,6 +297,7 @@ export function QuipCompanion({
           if (suppressClickRef.current) return;
           if (!open) {
             capturePortfolioEvent("guide_opened");
+            onOpen?.();
             highFive();
           }
           setOpen((value) => !value);

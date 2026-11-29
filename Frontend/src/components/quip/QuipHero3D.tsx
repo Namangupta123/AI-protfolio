@@ -234,7 +234,7 @@ function Character({ gaze, state, celebrating, highFiveId, reducedMotion }: {
   );
 }
 
-export function QuipHero3D({ state, active }: { state: QuipState; active: boolean }) {
+export function QuipHero3D({ state, active, onInteract }: { state: QuipState; active: boolean; onInteract?: () => void }) {
   const reducedMotion = !!useReducedMotion();
   const [supported, setSupported] = useState<boolean | null>(null);
   const [celebrating, setCelebrating] = useState(false);
@@ -276,6 +276,7 @@ export function QuipHero3D({ state, active }: { state: QuipState; active: boolea
   }, [active, reducedMotion]);
 
   function highFive() {
+    onInteract?.();
     if (celebrating) return;
     setHighFiveId((id) => id + 1);
     setCelebrating(true);
