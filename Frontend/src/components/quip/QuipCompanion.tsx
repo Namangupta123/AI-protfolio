@@ -6,6 +6,7 @@ import { ArrowUp, EyeOff, Hand, X } from "lucide-react";
 import { QuipIcon, type QuipState } from "./QuipIcon";
 import { useQuipVisibility } from "./QuipVisibility";
 import { capturePortfolioEvent } from "@/lib/analytics";
+import { focusGuideRecovery, OPEN_GUIDE_CHAT_EVENT } from "@/lib/guide-events";
 
 type Point = { x: number; y: number };
 type SavedPosition = { side: "left" | "right"; y: number };
@@ -67,17 +68,20 @@ export function QuipCompanion({
   state,
   onAsk,
   onOpen,
+  restingVisible = true,
   prompts = ["Which projects should I explore?", "What decisions shaped the projects?"],
 }: {
   state: QuipState;
   onAsk: (question: string) => void;
   onOpen?: () => void;
+  restingVisible?: boolean;
   prompts?: string[];
 }) {
   const { visible, setVisible } = useQuipVisibility();
   const reduceMotion = useReducedMotion();
   const [position, setPosition] = useState<Point | null>(null);
   const [open, setOpen] = useState(false);
+  const [summoned, setSummoned] = useState(false);
   const [question, setQuestion] = useState("");
   const [playing, setPlaying] = useState(false);
   const [highFiveId, setHighFiveId] = useState(0);
@@ -95,6 +99,39 @@ export function QuipCompanion({
   const pointerRef = useRef<{ id: number; x: number; y: number; start: Point; moved: boolean } | null>(null);
   const suppressClickRef = useRef(false);
   const playTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const highFive = useCallback(() => {
+    if (playTimerRef.current) clearTimeout(playTimerRef.current);
+    setHighFiveId((id) => id + 1);
+    setPlaying(true);
+    setReaction("High five! Now, what are you curious about?");
+    playTimerRef.current = setTimeout(() => setPlaying(false), 1300);
+  }, []);
+
+  const focusAfterClose = useCallback(() => {
+    const target = restingVisible
+      ? triggerRef.current
+      : document.querySelector<HTMLButtonElement>("[data-mobile-ask]");
+    requestAnimationFrame(() => target?.focus());
+  }, [restingVisible]);
+
+  useEffect(() => {
+    function openFromHeader() {
+      setVisible(true);
+      setSummoned(true);
+      setOpen(true);
+      highFive();
+      onOpen?.();
+      capturePortfolioEvent("guide_opened", { entry_point: "header" });
+      requestAnimationFrame(() => inputRef.current?.focus());
+    }
+    window.addEventListener(OPEN_GUIDE_CHAT_EVENT, openFromHeader);
+    return () => window.removeEventListener(OPEN_GUIDE_CHAT_EVENT, openFromHeader);
+  }, [highFive, onOpen, setVisible]);
+
+  useEffect(() => {
+    if (!open && !restingVisible) setSummoned(false);
+  }, [open, restingVisible]);
 
   const updatePosition = useCallback((point: Point, instant = false) => {
     positionRef.current = point;
@@ -173,7 +210,7 @@ export function QuipCompanion({
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
         setOpen(false);
-        triggerRef.current?.focus();
+        focusAfterClose();
       }
       if (event.key !== "Tab") return;
       const controls = [...(panelRef.current?.querySelectorAll<HTMLElement>("button:not([disabled]), input:not([disabled])") ?? [])];
@@ -193,7 +230,7 @@ export function QuipCompanion({
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [open]);
+  }, [open, focusAfterClose]);
 
   useEffect(() => {
     if (!visible) setOpen(false);
@@ -259,15 +296,7 @@ export function QuipCompanion({
     setOpen(false);
   }
 
-  function highFive() {
-    if (playing) return;
-    setHighFiveId((id) => id + 1);
-    setPlaying(true);
-    setReaction("High five! Now, what are you curious about?");
-    playTimerRef.current = setTimeout(() => setPlaying(false), 1300);
-  }
-
-  if (!visible || !position) return null;
+  if (!visible || !position || (!restingVisible && !summoned)) return null;
 
   const leftSide = position.x < viewportWidth / 2;
   const spaceBelow = viewportHeight - position.y - SIZE - 24;
@@ -299,6 +328,8 @@ export function QuipCompanion({
             capturePortfolioEvent("guide_opened");
             onOpen?.();
             highFive();
+          } else {
+            focusAfterClose();
           }
           setOpen((value) => !value);
         }}
@@ -335,11 +366,11 @@ export function QuipCompanion({
             <button type="button" onClick={() => {
               setVisible(false);
               setOpen(false);
-              requestAnimationFrame(() => document.querySelector<HTMLButtonElement>("[data-quip-show]")?.focus());
+              focusGuideRecovery();
             }} className="flex min-h-8 items-center gap-1 rounded-lg px-2 text-xs text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" aria-label="Hide guide">
               <EyeOff className="h-3.5 w-3.5" /> Hide
             </button>
-            <button type="button" onClick={() => { setOpen(false); triggerRef.current?.focus(); }} className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" aria-label="Close guide chat"><X className="h-4 w-4" /></button>
+            <button type="button" onClick={() => { setOpen(false); focusAfterClose(); }} className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" aria-label="Close guide chat"><X className="h-4 w-4" /></button>
             </div>
           </div>
           <form onSubmit={(event) => { event.preventDefault(); ask(question); }} className="mt-4 flex items-center gap-2 rounded-xl border border-border bg-background p-1.5 focus-within:border-primary/70 focus-within:ring-2 focus-within:ring-primary/15">

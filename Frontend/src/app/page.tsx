@@ -27,6 +27,7 @@ import {
 } from "@/lib/chat-messages";
 import { useBackendReadiness } from "@/lib/use-backend-readiness";
 import { capturePortfolioEvent } from "@/lib/analytics";
+import { focusGuideRecovery, OPEN_GUIDE_CHAT_EVENT } from "@/lib/guide-events";
 
 type StoredEntry = {
   role: "you" | "ai";
@@ -44,6 +45,7 @@ const STARTER_QUESTIONS = [
   "How were the hard problems solved?",
   "What experience backs this work?",
 ];
+const MOBILE_STARTER_LABELS = ["Explore projects", "Hard problems", "Experience"];
 const HAS_DRAFT_PROJECTS = projects.some((project) => !project.published);
 const QuipHero3D = dynamic(() => import("@/components/quip/QuipHero3D").then((module) => module.QuipHero3D), { ssr: false });
 
@@ -159,6 +161,7 @@ export default function Home() {
   const [input, setInput] = useState("");
   const [heroInView, setHeroInView] = useState(true);
   const [workReached, setWorkReached] = useState(false);
+  const [chatHighlighted, setChatHighlighted] = useState(false);
   const [timestamps, setTimestamps] = useState<Record<string, number>>({});
   const [suggestions, setSuggestions] =
     useState<StoredSuggestions | null>(null);
@@ -171,6 +174,7 @@ export default function Home() {
   const workRef = useRef<HTMLElement>(null);
   const suggestionsAbortRef = useRef<AbortController | null>(null);
   const prevStatusRef = useRef("ready");
+  const chatHighlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [chatId] = useState<string>(() =>
     typeof window !== "undefined" ? getOrCreateChatId() : ""
@@ -338,6 +342,10 @@ export default function Home() {
     []
   );
 
+  useEffect(() => () => {
+    if (chatHighlightTimerRef.current) clearTimeout(chatHighlightTimerRef.current);
+  }, []);
+
   const hasChat = messages.length > 0;
   useEffect(() => {
     if (!sessionReady || hasChat || !heroRef.current) return;
@@ -445,11 +453,41 @@ export default function Home() {
     requestAnimationFrame(() => composerRef.current?.focus());
   }
 
+  function focusMainChat() {
+    const composer = composerRef.current;
+    if (!composer) return;
+
+    if (!hasChat) {
+      setChatHighlighted(true);
+      if (chatHighlightTimerRef.current) clearTimeout(chatHighlightTimerRef.current);
+      chatHighlightTimerRef.current = setTimeout(() => setChatHighlighted(false), 1600);
+    }
+
+    warmBackend();
+    composer.focus({ preventScroll: true });
+    composer.scrollIntoView({
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+      block: "center",
+    });
+  }
+
+  function handleHeaderAsk() {
+    const workBounds = workRef.current?.getBoundingClientRect();
+    const selectedWorkInView = workBounds &&
+      workBounds.top <= window.innerHeight - 96 &&
+      workBounds.bottom > 72;
+    if (!hasChat && selectedWorkInView) {
+      window.dispatchEvent(new Event(OPEN_GUIDE_CHAT_EVENT));
+      return;
+    }
+    focusMainChat();
+  }
+
   return (
     <MotionConfig reducedMotion="user">
       <LayoutGroup>
         <div className="portfolio-shell min-h-dvh text-foreground">
-          <PortfolioHeader onHome={hasChat ? startNewConversation : undefined} />
+          <PortfolioHeader onHome={hasChat ? startNewConversation : undefined} onAsk={handleHeaderAsk} />
           {sessionReady && hasChat ? (
             <main className="mx-auto w-full max-w-7xl px-4 pb-24 pt-7 sm:px-6 sm:pt-10 lg:px-10">
               <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
@@ -494,41 +532,41 @@ export default function Home() {
           ) : (
             <main>
               <section ref={heroRef} className="hero-ambient border-b border-border/70">
-                <div className="hero-screen mx-auto grid w-full max-w-7xl gap-9 px-4 py-10 sm:px-6 sm:py-12 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:items-center lg:gap-10 lg:px-10 lg:py-5">
+                <div className="hero-screen mx-auto grid w-full max-w-7xl gap-6 px-4 py-7 sm:gap-9 sm:px-6 sm:py-12 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:items-center lg:gap-10 lg:px-10 lg:py-5">
                 <div className="max-w-xl">
                   <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Naman Gupta · Software engineer</p>
-                  <h1 className="mt-5 text-5xl font-semibold leading-[0.98] tracking-[-0.07em] sm:text-6xl xl:text-7xl">I turn ideas into useful software.</h1>
-                  <p className="mt-5 max-w-lg text-base leading-7 text-muted-foreground sm:text-lg">I build across AI, web, and developer tools. Explore selected work and the decisions behind it.</p>
-                  <div className="mt-6 flex flex-wrap items-center gap-4">
+                  <h1 className="mt-4 text-[2.75rem] font-semibold leading-[0.98] tracking-[-0.07em] sm:mt-5 sm:text-6xl xl:text-7xl">I turn ideas into useful software.</h1>
+                  <p className="mt-4 max-w-lg text-base leading-6 text-muted-foreground sm:mt-5 sm:text-lg sm:leading-7">I build across AI, web, and developer tools. Explore selected work and the decisions behind it.</p>
+                  <div className="mt-5 flex flex-wrap items-center gap-4 sm:mt-6">
                     <Link href="/projects" className="inline-flex min-h-11 items-center justify-center rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">Explore projects</Link>
-                    {process.env.NEXT_PUBLIC_RESUME_URL && <a href={process.env.NEXT_PUBLIC_RESUME_URL} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-sm font-semibold text-foreground underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">View résumé</a>}
+                    {process.env.NEXT_PUBLIC_RESUME_URL && <a href={process.env.NEXT_PUBLIC_RESUME_URL} target="_blank" rel="noopener noreferrer" className="hidden min-h-11 items-center text-sm font-semibold text-foreground underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary sm:inline-flex">View résumé</a>}
                   </div>
                   <a href="#selected-work" onClick={scrollToSelectedWork} className="mt-8 hidden w-fit text-sm font-medium text-muted-foreground underline underline-offset-4 transition-colors hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary lg:inline-flex">Scroll to selected work ↓</a>
                 </div>
-                <div className="coastal-stage relative overflow-hidden rounded-[2rem] border border-[#A9D0C2]/20 p-5 shadow-[0_35px_80px_-45px_rgba(8,29,34,0.7)] sm:p-7 lg:p-7">
+                <div className={`coastal-stage relative overflow-hidden rounded-[2rem] border border-[#A9D0C2]/20 p-4 shadow-[0_35px_80px_-45px_rgba(8,29,34,0.7)] motion-safe:transition-shadow motion-safe:duration-500 sm:p-7 lg:p-7 ${chatHighlighted ? "ring-2 ring-[#A9D0C2]/80" : ""}`}>
                   <div className="pointer-events-none absolute inset-0 opacity-60" aria-hidden="true" />
-                  <div className="relative flex min-h-32 items-center justify-between gap-2 sm:min-h-40">
+                  <div className="relative flex min-h-28 items-center justify-between gap-2 sm:min-h-40">
                     <div className="min-w-0">
                       <p className="text-xs font-semibold uppercase tracking-[0.17em] text-[#A9D0C2]">Your guide</p>
                       <h2 className="mt-3 text-3xl font-semibold leading-[1.05] tracking-[-0.055em] text-[#EEF4F1] sm:text-[2.65rem]">Ask Quip.</h2>
                       <p className="mt-2 text-base font-medium leading-snug tracking-[-0.02em] text-[#A9D0C2] sm:text-lg">Small braces. Big answers.</p>
                     </div>
-                    {visible && <div className="relative"><QuipHero3D state={quipState} active={heroInView} onInteract={warmBackend} /><button type="button" onClick={() => setVisible(false)} className="absolute right-0 top-0 rounded-lg px-2 py-1 text-xs text-[#B1C4C1] transition-colors hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#A9D0C2]" aria-label="Hide the guide">Hide</button></div>}
+                    {visible && <div className="relative"><QuipHero3D state={quipState} active={heroInView} onInteract={warmBackend} /><button type="button" onClick={() => { setVisible(false); focusGuideRecovery(); }} className="absolute right-0 top-0 rounded-lg px-2 py-1 text-xs text-[#B1C4C1] transition-colors hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#A9D0C2]" aria-label="Hide the guide">Hide</button></div>}
                   </div>
                   <p className="relative mt-3 max-w-lg text-sm leading-6 text-[#B1C4C1]">Ask about my projects, experience, or the decisions behind them.</p>
                   <div className="relative mt-4" data-quip-anchor="composer">
                     <BottomBar ref={composerRef} input={input} setInput={setInput} onSubmit={handleSubmit} disabled={isDisabled} mode="hero" readiness={readiness} onIntent={warmBackend} />
                   </div>
-                  <div className="relative mt-3 grid gap-2 sm:grid-cols-3">
-                    {STARTER_QUESTIONS.map((question) => (
-                      <button key={question} type="button" onClick={() => submit(question, "starter")} className="min-h-12 rounded-xl border border-[#A9D0C2]/20 bg-white/[0.045] px-3 py-2.5 text-left text-[0.82rem] font-medium leading-5 text-[#EEF4F1] transition-colors hover:border-[#A9D0C2]/55 hover:bg-white/[0.08] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A9D0C2] sm:min-h-[4.5rem]">{question}</button>
+                  <div className="relative mt-3 flex flex-wrap gap-2 sm:grid sm:grid-cols-3">
+                    {STARTER_QUESTIONS.map((question, index) => (
+                      <button key={question} type="button" onClick={() => submit(question, "starter")} aria-label={question} className="min-h-10 rounded-full border border-[#A9D0C2]/20 bg-white/[0.045] px-3 py-1.5 text-left text-sm font-medium leading-5 text-[#EEF4F1] transition-colors hover:border-[#A9D0C2]/55 hover:bg-white/[0.08] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A9D0C2] sm:min-h-[4.5rem] sm:rounded-xl sm:py-2.5 sm:text-[0.82rem]"><span className="sm:hidden">{MOBILE_STARTER_LABELS[index]}</span><span className="hidden sm:inline">{question}</span></button>
                     ))}
                   </div>
                   <p className="relative mt-2 text-xs leading-5 text-[#B1C4C1]">Answers use reviewed project stories and any available résumé context.</p>
                 </div>
                 </div>
               </section>
-              <section ref={workRef} id="selected-work" tabIndex={-1} className="scroll-mt-4 bg-card/45">
+              <section ref={workRef} id="selected-work" tabIndex={-1} className="scroll-mt-20 bg-card/45 md:scroll-mt-4">
                 <div className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 lg:px-10 lg:py-20">
                   <div className="grid gap-5 sm:grid-cols-[minmax(0,1fr)_20rem] sm:items-end">
                     <div>
@@ -543,7 +581,7 @@ export default function Home() {
             </main>
           )}
           <PortfolioFooter />
-          {!hasChat && workReached && <QuipCompanion state={quipState} onAsk={submit} onOpen={warmBackend} prompts={STARTER_QUESTIONS} />}
+          {!hasChat && <QuipCompanion state={quipState} onAsk={submit} onOpen={warmBackend} prompts={STARTER_QUESTIONS} restingVisible={workReached} />}
         </div>
       </LayoutGroup>
     </MotionConfig>

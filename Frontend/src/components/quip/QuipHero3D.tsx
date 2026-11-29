@@ -284,7 +284,7 @@ export function QuipHero3D({ state, active, onInteract }: { state: QuipState; ac
   }
 
   return (
-    <div className="relative flex h-36 w-32 shrink-0 flex-col items-center justify-center sm:h-40 sm:w-40">
+    <div className="relative flex h-28 w-24 shrink-0 flex-col items-center justify-center sm:h-40 sm:w-40">
       <div className="pointer-events-none absolute inset-4 rounded-full bg-[#A9D0C2]/10 blur-2xl" />
       <button ref={buttonRef} type="button" onClick={highFive} aria-label="Give the guide a high five" className="relative h-full w-full rounded-3xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A9D0C2]">
         {supported && active ? (
