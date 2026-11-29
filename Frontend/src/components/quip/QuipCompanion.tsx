@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
-import { ArrowUp, EyeOff, Hand, X } from "lucide-react";
+import { ArrowUp, EyeOff, X } from "lucide-react";
 import { QuipIcon, type QuipState } from "./QuipIcon";
 import { useQuipVisibility } from "./QuipVisibility";
 import { capturePortfolioEvent } from "@/lib/analytics";
@@ -83,9 +83,6 @@ export function QuipCompanion({
   const [open, setOpen] = useState(false);
   const [summoned, setSummoned] = useState(false);
   const [question, setQuestion] = useState("");
-  const [playing, setPlaying] = useState(false);
-  const [highFiveId, setHighFiveId] = useState(0);
-  const [reaction, setReaction] = useState("");
   const [snapToBoundary, setSnapToBoundary] = useState(false);
   const [viewportWidth, setViewportWidth] = useState(0);
   const [viewportHeight, setViewportHeight] = useState(0);
@@ -98,15 +95,6 @@ export function QuipCompanion({
   const sideRef = useRef<SavedPosition["side"]>("right");
   const pointerRef = useRef<{ id: number; x: number; y: number; start: Point; moved: boolean } | null>(null);
   const suppressClickRef = useRef(false);
-  const playTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const highFive = useCallback(() => {
-    if (playTimerRef.current) clearTimeout(playTimerRef.current);
-    setHighFiveId((id) => id + 1);
-    setPlaying(true);
-    setReaction("High five! Now, what are you curious about?");
-    playTimerRef.current = setTimeout(() => setPlaying(false), 1300);
-  }, []);
 
   const focusAfterClose = useCallback(() => {
     const target = restingVisible
@@ -120,14 +108,13 @@ export function QuipCompanion({
       setVisible(true);
       setSummoned(true);
       setOpen(true);
-      highFive();
       onOpen?.();
       capturePortfolioEvent("guide_opened", { entry_point: "header" });
       requestAnimationFrame(() => inputRef.current?.focus());
     }
     window.addEventListener(OPEN_GUIDE_CHAT_EVENT, openFromHeader);
     return () => window.removeEventListener(OPEN_GUIDE_CHAT_EVENT, openFromHeader);
-  }, [highFive, onOpen, setVisible]);
+  }, [onOpen, setVisible]);
 
   useEffect(() => {
     if (!open && !restingVisible) setSummoned(false);
@@ -236,10 +223,6 @@ export function QuipCompanion({
     if (!visible) setOpen(false);
   }, [visible]);
 
-  useEffect(() => () => {
-    if (playTimerRef.current) clearTimeout(playTimerRef.current);
-  }, []);
-
   function startPointer(event: React.PointerEvent<HTMLButtonElement>) {
     if (event.pointerType === "mouse" && event.button !== 0) return;
     const start = positionRef.current;
@@ -327,13 +310,12 @@ export function QuipCompanion({
           if (!open) {
             capturePortfolioEvent("guide_opened");
             onOpen?.();
-            highFive();
           } else {
             focusAfterClose();
           }
           setOpen((value) => !value);
         }}
-        aria-label={open ? "Close guide chat" : "Give a high five and open guide chat. Drag to move, or use arrow keys."}
+        aria-label={open ? "Close guide chat" : "Open guide chat. Drag to move, or use arrow keys."}
         aria-expanded={open}
         aria-controls="quip-companion-panel"
         className="pointer-events-auto relative flex h-20 w-20 touch-none items-center justify-center rounded-full transition-transform motion-safe:hover:-translate-y-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
@@ -343,7 +325,7 @@ export function QuipCompanion({
           animate={reduceMotion ? undefined : { y: [0, -2, 0] }}
           transition={{ duration: 3.8, repeat: Infinity, ease: "easeInOut" }}
         >
-          <QuipIcon state={playing ? "celebrating" : state} highFiveId={highFiveId} variant="character" followPointer className="h-[4.65rem] w-[4.65rem] drop-shadow-[0_8px_7px_rgba(15,29,34,0.16)]" />
+          <QuipIcon state={state} variant="character" followPointer className="h-[4.65rem] w-[4.65rem] drop-shadow-[0_8px_7px_rgba(15,29,34,0.16)]" />
         </motion.span>
       </button>
 
@@ -381,10 +363,6 @@ export function QuipCompanion({
             {prompts.slice(0, 2).map((prompt) => (
               <button key={prompt} type="button" onClick={() => ask(prompt)} className="rounded-full border border-border px-3 py-1.5 text-left text-xs font-medium text-foreground hover:border-primary/50 hover:bg-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">{prompt}</button>
             ))}
-          </div>
-          <div className="mt-3 border-t border-border pt-3">
-            <button type="button" onClick={highFive} className="inline-flex min-h-8 items-center gap-2 rounded-lg px-2 text-xs font-medium text-primary hover:bg-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"><Hand className="h-4 w-4" /> Give a high five</button>
-            <p aria-live="polite" className="mt-1 min-h-4 px-2 text-xs text-muted-foreground">{reaction}</p>
           </div>
         </section>
       )}
