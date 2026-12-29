@@ -30,6 +30,10 @@ ADMIN_API_SECRET: str = os.environ.get(
 RESUME_STORAGE_BUCKET: str = os.environ.get(
     "RESUME_STORAGE_BUCKET", "portfolio-resumes"
 )
+PUBLIC_RESUME_URL: str = os.environ.get("PUBLIC_RESUME_URL", "").strip()
+PUBLIC_CAL_URL: str = os.environ.get("PUBLIC_CAL_URL", "").strip()
+CAL_API_KEY: str = os.environ.get("CAL_API_KEY", "").strip()
+CAL_EVENT_TYPE_ID: str = os.environ.get("CAL_EVENT_TYPE_ID", "").strip()
 
 if EMBEDDING_PROVIDER not in {"local", "huggingface"}:
     raise RuntimeError(
