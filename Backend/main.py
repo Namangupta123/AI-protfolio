@@ -15,6 +15,7 @@ from database import get_active_resume_version, match_documents
 from resume_ingestion import MAX_RESUME_BYTES, ingest_resume_pdf
 from suggestions import generate_suggestions
 from portfolio_context import get_public_project_context
+from mcp_tools import register_mcp_tools
 
 
 @asynccontextmanager
@@ -34,6 +35,8 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="AI Resume RAG API", lifespan=lifespan)
+mcp = app.mcp()
+register_mcp_tools(mcp)
 
 app.add_middleware(
     CORSMiddleware,

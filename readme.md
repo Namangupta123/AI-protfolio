@@ -3,7 +3,7 @@
 > A RAG-powered chatbot that lets recruiters ask anything about you — your skills, projects, and experience — and get instant, streaming answers. Fork it, drop in your own data, and ship your own interactive AI portfolio.
 
 ![Next.js](https://img.shields.io/badge/Next.js-16.2-black?logo=next.js)
-![FastAPI](https://img.shields.io/badge/FastAPI-0.111-009688?logo=fastapi)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.169-009688?logo=fastapi)
 ![Supabase](https://img.shields.io/badge/Supabase-pgvector-3ECF8E?logo=supabase)
 ![Groq](https://img.shields.io/badge/Groq-LLaMA_4-F55036?logo=groq)
 ![Python](https://img.shields.io/badge/Python-3.11+-3776AB?logo=python)
@@ -52,6 +52,7 @@ Recruiter types a question
 - **Streaming responses** — tokens stream in real time, no waiting for full generation
 - **Reviewed project context** — published case study facts remain available alongside résumé retrieval
 - **RAG pipeline** — answers use the active résumé and available reviewed project facts
+- **Public MCP endpoint** — AI clients can look up résumé facts, browse projects, get links, and book a call
 - **Guardrails** — prompt injection, toxicity, and PII checks on every request (edge runtime)
 - **Session persistence** — chat history survives page refreshes via `sessionStorage`
 - **Starter questions** — three direct prompts on the landing screen
@@ -449,6 +450,14 @@ To enable PostHog, add both `NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN` and `NEXT_PUBLIC
 > **CORS:** After deploying the frontend, update `FRONTEND_URL` in your backend variables to your Vercel production URL (e.g. `https://your-portfolio.vercel.app`). Redeploy the backend.
 >
 > **Cold starts:** Render's free plan spins the service down after idle time. The first request after that can take 30–60s. The Vercel `/api/chat` route is allowed 120s so it can wait.
+
+### Public MCP tools
+
+The FastAPI backend also serves a Streamable HTTP MCP endpoint at `https://<your-backend>/mcp`. MCP clients can connect to this URL without a visitor login. The seven tools are `search_resume`, `list_projects`, `get_project`, `get_resume_link`, `get_booking_link`, `get_available_slots`, and `book_call`. Only published project facts and active résumé matches are exposed. `book_call` creates a real booking for the single configured Cal.com event, so the client should obtain the visitor's confirmation before calling it.
+
+Set `PUBLIC_RESUME_URL` and `PUBLIC_CAL_URL` on the backend to the same public URLs used by the frontend. For scheduling tools, also set a server-only `CAL_API_KEY` and the numeric `CAL_EVENT_TYPE_ID` for your public call event. Set `FASTAPI_PUBLIC_URL` to the backend's public origin (without `/mcp`) when deploying. The Cal.com key stays on the backend and is never returned by a tool.
+
+To inspect the tools locally, start the backend and run `fastmcp list http://127.0.0.1:8000/mcp`. The scheduling tools require the Cal.com settings above; the other tools can run independently.
 
 ### Search visibility for namangupta.app
 
