@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, File, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from starlette.datastructures import Headers
 from starlette.types import ASGIApp, Receive, Scope, Send
 from pydantic import BaseModel, Field
@@ -36,16 +36,39 @@ async def lifespan(_app: FastAPI):
     task.cancel()
 
 
+MCP_HOST = "mcp.namangupta.app"
+MCP_URL = f"https://{MCP_HOST}"
+MCP_SETUP = {
+    "detail": "This is Naman Gupta’s MCP server. Run one of these commands in your terminal to connect.",
+    "commands": {
+        "Codex": f"codex mcp add naman-portfolio --url {MCP_URL}",
+        "Claude Code": f"claude mcp add --transport http --scope user naman-portfolio {MCP_URL}",
+    },
+    "other_assistants": "If your assistant supports remote MCP over HTTP, add this URL in its MCP settings.",
+    "url": MCP_URL,
+}
+
+
 class MCPSubdomainMiddleware:
-    """Serve MCP at the dedicated hostname's root without redirecting clients."""
+    """Show connection details on ordinary visits and forward MCP traffic to /mcp."""
 
     def __init__(self, app: ASGIApp):
         self.app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "http" and scope["path"] == "/":
-            host = Headers(scope=scope).get("host", "").partition(":")[0].lower()
-            if host == "mcp.namangupta.app":
+            headers = Headers(scope=scope)
+            host = headers.get("host", "").partition(":")[0].lower()
+            if host == MCP_HOST:
+                accept = headers.get("accept", "").lower()
+                if scope["method"] in {"GET", "HEAD"} and "text/event-stream" not in accept:
+                    response = JSONResponse(
+                        MCP_SETUP,
+                        status_code=405,
+                        headers={"Allow": "POST", "Vary": "Accept"},
+                    )
+                    await response(scope, receive, send)
+                    return
                 scope = {**scope, "path": "/mcp", "raw_path": b"/mcp"}
         await self.app(scope, receive, send)
 
