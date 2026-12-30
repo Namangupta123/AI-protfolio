@@ -7,6 +7,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, File, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
+from starlette.datastructures import Headers
+from starlette.types import ASGIApp, Receive, Scope, Send
 from pydantic import BaseModel, Field
 from groq import AsyncGroq
 from config import ADMIN_API_SECRET, GROQ_API_KEY, FRONTEND_URL, get_system_prompt
@@ -34,9 +36,24 @@ async def lifespan(_app: FastAPI):
     task.cancel()
 
 
+class MCPSubdomainMiddleware:
+    """Serve MCP at the dedicated hostname's root without redirecting clients."""
+
+    def __init__(self, app: ASGIApp):
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http" and scope["path"] == "/":
+            host = Headers(scope=scope).get("host", "").partition(":")[0].lower()
+            if host == "mcp.namangupta.app":
+                scope = {**scope, "path": "/mcp", "raw_path": b"/mcp"}
+        await self.app(scope, receive, send)
+
+
 app = FastAPI(title="AI Resume RAG API", lifespan=lifespan)
 mcp = app.mcp()
 register_mcp_tools(mcp)
+app.add_middleware(MCPSubdomainMiddleware)
 
 app.add_middleware(
     CORSMiddleware,
